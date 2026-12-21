@@ -1,0 +1,142 @@
+// Windows only. Keep the synthetic tenant and encryption key out of Git, arguments and console.
+import { spawnSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes, createHmac } from 'node:crypto';
+
+const root = 'https://d2fx6o52qv8n2b.cloudfront.net';
+const mode = process.argv[2] || 'dev';
+mkdirSync('.local', { recursive: true });
+function protect(input, decrypt = false) {
+  const action = decrypt
+    ? "$s=ConvertTo-SecureString $v; [Net.NetworkCredential]::new('', $s).Password"
+    : 'ConvertFrom-SecureString (ConvertTo-SecureString $v -AsPlainText -Force)';
+  const env = { ...process.env };
+  for (const k in env) if (k.toLowerCase() === 'psmodulepath') delete env[k];
+  const result = spawnSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      "$ErrorActionPreference='Stop'; $v=[Console]::In.ReadToEnd().Trim(); " + action,
+    ],
+    { input, encoding: 'utf8', env },
+  );
+  if (result.status !== 0 || !result.stdout.trim())
+    throw new Error('Local Windows vault unavailable');
+  return result.stdout.trim();
+}
+async function provision(path, make) {
+  if (existsSync(path)) return JSON.parse(protect(readFileSync(path, 'utf8'), true));
+  const value = await make();
+  writeFileSync(path, protect(JSON.stringify(value)), { flag: 'wx' });
+  return value;
+}
+async function create(path, body, key) {
+  const res = await fetch(root + path, {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(15000),
+    headers: {
+      'Content-Type': 'application/json',
+      ...(key ? { Authorization: 'Bearer ' + key } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error('Synthetic setup failed: HTTP ' + res.status);
+  return res.json();
+}
+async function main() {
+  if (mode === 'poll') {
+    const port = Number(process.env.PORT || 3000);
+    if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error();
+    const secret = JSON.parse(protect(readFileSync('.local/key.dpapi', 'utf8'), true));
+    const response = await fetch('http://127.0.0.1:' + port + '/api/inbox/poll', {
+      method: 'POST',
+      redirect: 'error',
+      headers: { 'X-Poll-Token': createHmac('sha256', secret).update('poll').digest('hex') },
+      signal: AbortSignal.timeout(600000),
+    });
+    const result = await response.json();
+    if (result.state === 'busy') {
+      console.log('Feed sync already running.');
+      process.exitCode = 2;
+      return;
+    }
+    if (!response.ok || result.state !== 'done') {
+      console.error('Sync failed. See the ops inbox.');
+      process.exitCode = 1;
+      return;
+    }
+    console.log(
+      'Sync complete | pages',
+      Number(result.pages),
+      '| open',
+      Number(result.rows),
+      '| new',
+      Number(result.added),
+    );
+    return;
+  }
+  // Keep booking regression traffic off the inbox tenant's shared quota.
+  const live = mode === 'live';
+  const tenant = await provision(live ? '.local/regression.dpapi' : '.local/tenant.dpapi', () =>
+    create('/v1/sandbox/tenants', { name: 'Disposable rescue lab' }),
+  );
+  if (!tenant.api_key) throw new Error('Missing key');
+  const seed = () =>
+    create(
+      '/v1/sandbox/ndr',
+      {
+        reason_code: 'CUSTOMER_NOT_REACHABLE',
+        language: 'hinglish',
+        customer_name: 'Synthetic Tester',
+      },
+      tenant.api_key,
+    );
+  if (mode === 'seed') {
+    const { awb } = await seed();
+    writeFileSync('.local/demo.dpapi', protect(JSON.stringify({ awb })));
+    console.log('Fresh synthetic case ready. Restart the local server to load it.');
+    return;
+  }
+  const secret = await provision('.local/key.dpapi', () => randomBytes(32).toString('hex'));
+  const demo = await provision('.local/demo.dpapi', async () => ({ awb: (await seed()).awb }));
+  const dropTarget = live ? (await seed()).awb : '';
+  const env = {
+    ...process.env,
+    APP_SECRET: secret,
+    DEMO_TMS_KEY: tenant.api_key,
+    DEMO_TENANT_ID: String(tenant.tenant_id || ''),
+    NDR_POLL_ENABLED: mode === 'watch' ? 'true' : 'false',
+    DEMO_AWB: demo.awb,
+    NEXT_TELEMETRY_DISABLED: '1',
+    NDR_TEST_RUN: live ? '1' : '0',
+    NDR_TEST_DROP: dropTarget,
+    EVAL_ENABLED: live ? 'true' : process.env.EVAL_ENABLED || 'false',
+  };
+  const args = live
+    ? ['node_modules/@playwright/test/cli.js', 'test']
+    : [
+        'node_modules/next/dist/bin/next',
+        mode === 'watch' ? 'start' : mode,
+        ...(mode === 'dev' ? ['--webpack'] : []),
+        '-H',
+        '127.0.0.1',
+      ];
+  const child = spawn(process.execPath, args, { env, stdio: 'inherit' });
+  child.on('exit', (code) => {
+    process.exitCode = code ?? 1;
+  });
+}
+main().catch(() => {
+  if (mode === 'poll') {
+    console.error('Sync unavailable. Check the running local app, PORT and Windows vault.');
+    process.exitCode = 1;
+    return;
+  }
+  console.error(
+    'Local setup failed. Check Windows DPAPI and TMS availability. No writes were retried.',
+  );
+  process.exitCode = 1;
+});

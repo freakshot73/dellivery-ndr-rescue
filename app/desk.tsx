@@ -1,0 +1,234 @@
+'use client';
+import { useEffect, useState, useRef, type FormEvent } from 'react';
+import type { View } from '../lib/engine';
+import { describe } from '../lib/policy';
+
+function time(at: string) {
+  return new Date(at).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+}
+export default function Desk({
+  initial,
+  ops = false,
+  id,
+}: {
+  initial: string;
+  ops?: boolean;
+  id?: string;
+}) {
+  const [awb, setAwb] = useState(initial);
+  const [chat, setChat] = useState<View>();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+
+  async function request(body?: object, target?: string) {
+    setBusy(true);
+    setError('');
+    try {
+      const r = await fetch(
+        '/api/chat' + (target ? '?id=' + encodeURIComponent(target) + (ops ? '&ops=1' : '') : ''),
+        body
+          ? {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+            }
+          : { cache: 'no-store' },
+      );
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error);
+      setChat(data);
+      setText('');
+      if (!target) history.replaceState(null, '', (ops ? '/ops' : '/') + '?id=' + data.id);
+      if (ops && !target) await request(undefined, data.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to load.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    const target = id || new URLSearchParams(location.search).get('id');
+    if (target) void request(undefined, target);
+  }, [id]);
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [chat]);
+  function send(e: FormEvent) {
+    e.preventDefault();
+    if (!busy) void request(chat ? { id: chat.id, text } : { awb });
+  }
+  const op = chat?.operation;
+  const remote = chat?.remote;
+  const status =
+    op?.state === 'verified'
+      ? 'Verified'
+      : op
+        ? 'Pending verification'
+        : chat?.stopped
+          ? 'Stopped'
+          : chat?.proposal
+            ? 'Awaiting confirmation'
+            : 'No write';
+  return (
+    <>
+      <header>
+        <a href="/" className="brand">
+          <b>↗</b> Dellivery <span>Rescue</span>
+        </a>
+        <nav>
+          <a className={!ops ? 'active' : ''} href={'/' + (chat ? '?id=' + chat.id : '')}>
+            Chat
+          </a>
+          <a className={ops ? 'active' : ''} href="/ops">
+            Ops inbox
+          </a>
+        </nav>
+      </header>
+      <main>
+        <div className="eyebrow">
+          <i /> HOSTED SANDBOX &nbsp; / &nbsp; SYNTHETIC DATA ONLY
+        </div>
+        {error && <p role="alert">{error}</p>}
+        {!chat ? (
+          <section className="lookup">
+            <div className="stamp">↗</div>
+            <h1>{ops ? 'Shipment lookup' : 'Reschedule delivery'}</h1>
+            <p>Open a customer-unreachable case by its air waybill number.</p>
+            <form onSubmit={send}>
+              <label>
+                Shipment AWB
+                <input
+                  required
+                  value={awb}
+                  onChange={(e) => setAwb(e.target.value)}
+                  placeholder="Enter sandbox AWB"
+                />
+              </label>
+              <button disabled={busy}>
+                {busy ? 'Checking shipment…' : ops ? 'View shipment' : 'Open chat'}
+              </button>
+            </form>
+            <small>Use a fresh test case for each booking.</small>
+          </section>
+        ) : (
+          <>
+            <div className="heading">
+              <div>
+                <h1>{ops ? 'Shipment details' : 'Delivery chat'}</h1>
+                <p>AWB {chat.awb} · Customer unreachable</p>
+              </div>
+              <a href={ops ? '/ops' : '/'}>{ops ? 'Back to inbox' : 'Switch AWB'}</a>
+            </div>
+            <div className="columns">
+              <section className="conversation">
+                <div className="bar">
+                  <b>D</b>
+                  <div>
+                    Dellivery{' '}
+                    <small>{ops ? 'Saved transcript' : 'Delivery assistant · Hinglish'}</small>
+                  </div>
+                </div>
+                <div className="thread" ref={box}>
+                  {chat.messages.map((m, i) => (
+                    <article key={i} className={m.who}>
+                      {m.text}
+                      <time>{time(m.at)} IST</time>
+                    </article>
+                  ))}
+                  {busy && <small>Checking…</small>}
+                </div>
+                {!ops && !chat.stopped && (
+                  <form className="composer" onSubmit={send}>
+                    <input
+                      aria-label="Message"
+                      placeholder="Type a message"
+                      value={text}
+                      onChange={(e) => setText(e.target.value)}
+                      maxLength={500}
+                      required
+                      autoComplete="off"
+                    />
+                    <button disabled={busy || !text.trim()}>Send</button>
+                  </form>
+                )}
+              </section>
+              <aside>
+                <section>
+                  <h2>{ops ? 'Write status' : 'Delivery request'}</h2>
+                  <strong className={op?.state}>{status}</strong>
+                  <p>
+                    {op?.choice ||
+                      (chat.proposal
+                        ? describe(chat.proposal)
+                        : chat.stopped
+                          ? 'Messages paused'
+                          : 'Choose a date and slot in chat.')}
+                  </p>
+                  {ops && op && (
+                    <>
+                      <small>Intent saved · {time(op.started)}</small>
+                      <small>Receipt · {op.receipt}</small>
+                      {op.verifiedAt && <small>Verified · {time(op.verifiedAt)}</small>}
+                    </>
+                  )}
+                  {chat.stopped && <small>Outbound chat stopped locally</small>}
+                  {!ops && !op && !chat.stopped && (
+                    <>
+                      <h2>Eligible dates · IST</h2>
+                      {chat.dates.map((d) => (
+                        <button
+                          disabled={busy}
+                          className="outline"
+                          key={d}
+                          onClick={() => setText(d + ' ')}
+                        >
+                          {d}
+                        </button>
+                      ))}
+                      <p>Subah · Dopahar · Shaam</p>
+                    </>
+                  )}
+                  {!ops && <a href={'/ops?id=' + chat.id}>Open ops timeline →</a>}
+                </section>
+                {ops && (
+                  <section>
+                    <h2>Independent TMS read</h2>
+                    {remote ? (
+                      <>
+                        <b>{remote.status}</b>
+                        <p>{remote.next || 'No confirmed slot visible'}</p>
+                        <small>Checked {time(remote.checkedAt)} IST</small>
+                        <h2>Shipment timeline</h2>
+                        {remote.timeline.map((e, i) => (
+                          <div className="event" key={i}>
+                            {e.event}
+                            <small>{time(e.at)} IST</small>
+                          </div>
+                        ))}
+                      </>
+                    ) : (
+                      <p>{busy ? 'Reading TMS…' : 'TMS unavailable. Outcome unverified.'}</p>
+                    )}
+                    <button disabled={busy} onClick={() => request(undefined, chat.id)}>
+                      Refresh from TMS
+                    </button>
+                  </section>
+                )}
+              </aside>
+            </div>
+          </>
+        )}
+      </main>
+    </>
+  );
+}
