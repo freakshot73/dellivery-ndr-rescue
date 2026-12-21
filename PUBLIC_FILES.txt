@@ -43,6 +43,7 @@ playwright.inbox.config.ts
 playwright.outcomes.config.ts
 playwright.preview.config.ts
 scripts/local.mjs
+scripts/release-check.mjs
 scripts/restart.mjs
 scripts/review.mjs
 scripts/serve.mjs

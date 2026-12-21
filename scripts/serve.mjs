@@ -4,7 +4,13 @@ import { isAbsolute } from 'node:path';
 import { mkdirSync } from 'node:fs';
 
 const env = process.env;
-const url = new URL(env.PUBLIC_ORIGIN || 'http://invalid');
+let url;
+try {
+  url = new URL(env.PUBLIC_ORIGIN || 'http://invalid');
+} catch {
+  console.error('Invalid public origin. See RELEASE.md.');
+  process.exit(1);
+}
 const rehearsal = env.NDR_REHEARSAL === '1' && url.origin === 'http://127.0.0.1:3197';
 if (
   (!rehearsal && url.protocol !== 'https:') ||
@@ -26,6 +32,8 @@ const child = spawn(
     stdio: 'inherit',
     env: {
       ...env,
+      NODE_ENV: 'production',
+      VITEST: '',
       NEXT_TELEMETRY_DISABLED: '1',
       NDR_POLL_ENABLED: 'true',
       NDR_JOB_TEST: '0',
@@ -36,6 +44,9 @@ const child = spawn(
   },
 );
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
+// A private smoke test can fork this launcher and close its own IPC channel.
+if (process.connected) process.once('disconnect', () => child.kill('SIGTERM'));
 child.on('exit', (code) => {
+  if (process.connected) process.disconnect();
   process.exitCode = code ?? 1;
 });

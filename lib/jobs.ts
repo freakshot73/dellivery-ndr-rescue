@@ -66,9 +66,17 @@ export async function outreach(key: string) {
       ON c.tenant=${scope(key)} AND c.body->>'ndr'=i.ndr_id
     WHERE i.tenant=${tenantFor(key)} AND i.present AND c.id IS NULL
     AND i.attempted_at BETWEEN now()-interval '30 minutes' AND now()
-    ORDER BY i.attempted_at LIMIT 5`);
+    AND i.reason IN (${sql.join(
+      reasons.map((reason) => sql`${reason}`),
+      sql`, `,
+    )})
+    ORDER BY i.outreach_checked_at ASC NULLS FIRST, i.attempted_at, i.ndr_id LIMIT 5`);
   for (const r of rows.rows) {
-    if (!reasons.includes(r.reason)) continue;
+    // Let untried events go first. Persist the rotation across feed replay and restart.
+    await (
+      await db()
+    ).execute(sql`UPDATE inbox SET outreach_checked_at=now()
+      WHERE tenant=${tenantFor(key)} AND ndr_id=${r.ndr_id}`);
     try {
       await start(r.awb, key, r.ndr_id);
     } catch {

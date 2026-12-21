@@ -42,7 +42,7 @@ A new failure on the same AWB can start a new conversation. A unique expression 
 
 One in-process guard covers CLI, timer and button. The one-shot CLI authenticates to the running server, avoiding concurrent database processes. `lib/budget.ts` serializes reservations. All app requests share 30 requests per rolling minute per key. Polling waits at 25. A 429 pauses that key. GETs allow four attempts with jittered backoff. Each network attempt has a ten-second timeout. Browser refresh reads local data. Ops timeline refresh also reads the shipment.
 
-Intake alone never creates a chat or writes back. With automatic polling on, a separate worker checks each minute for up to five still-uncontacted failures from the last 30 minutes. It rereads eligibility before starting local chats. Old backlog is manual. The server checks unanswered chats every 30 seconds. One reminder is due 30 minutes after opening and handoff 30 minutes later. These intervals are configurable in source, chosen for this pilot. Each transition uses a lock, reread and committed state. No external messages leave the app.
+Intake alone never creates a chat or writes back. With automatic polling on, a separate worker checks each minute for up to five still-uncontacted, supported failures from the last 30 minutes. A persisted check timestamp prioritizes untried events before the oldest retry. An unsupported reason remains in the inbox without consuming a worker slot. It rereads eligibility before starting local chats. Old backlog is manual. The server checks unanswered chats every 30 seconds. One reminder is due 30 minutes after opening and handoff 30 minutes later. These intervals are configurable in source, chosen for this pilot. Each transition uses a lock, reread and committed state. No external messages leave the app.
 
 ## From text to a write
 
@@ -62,7 +62,7 @@ Intake alone never creates a chat or writes back. With automatic polling on, a s
 
 ## Ops and limits
 
-A 15-minute lease identifies one operator session. Replies renew it. A lapsed owner keeps the bot paused until someone claims or releases. Takeover clears the outstanding proposal. Customer messages are saved while the bot is paused. STOP and closed conversations block replies. Operators have no direct TMS-write button.
+A 15-minute lease identifies one operator session. Replies renew it. A lapsed owner keeps the bot paused until someone claims or releases. Takeover clears the outstanding proposal. Customer messages are saved while the bot is paused. The browser reuses a UUID on a failed send. The chat remembers the last 64 browser request IDs across restart and release. A fresh send after release can make a new proposal. The durable one-operation constraint is independent of this short replay history. STOP and closed conversations block replies. Operators have no direct TMS-write button.
 
 Metrics include all saved demo conversations, regardless of filters. Contacted means a local opener exists. Resolved means a verified primary operation, including confirmed RTO. Rescued percentage divides verified non-return interventions by contacted cases. The median uses opener-to-verification durations for resolved cases. A stopped contact alone is not counted as resolved.
 

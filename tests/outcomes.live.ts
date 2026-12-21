@@ -33,6 +33,8 @@ const cases = [
 for (const [reason, language, event, confirm] of cases) {
   test('Hosted loss + duplicate ' + event, async ({ baseURL, page }) => {
     test.setTimeout(240000);
+    // Leave room for direct fixture calls outside the app's limiter.
+    if (reason === 'CUSTOMER_REFUSED') await pause(61000);
     const before = sends();
     const fixture = await request('/v1/sandbox/ndr', {
       reason_code: reason,

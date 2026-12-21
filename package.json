@@ -16,6 +16,7 @@
     "test:outcomes": "node scripts/local.mjs outcomes",
     "test:restart": "node scripts/local.mjs restart",
     "test:preview": "node scripts/local.mjs preview",
+    "test:release": "node scripts/release-check.mjs",
     "serve": "node scripts/serve.mjs",
     "host": "node scripts/local.mjs host",
     "review": "node scripts/review.mjs"

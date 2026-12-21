@@ -114,6 +114,10 @@ for (const drop of [false, true]) {
 test('Grader: exact contracts, concurrent duplicate confirmations and completed write on return', async ({
   baseURL,
 }) => {
+  // Independent fixture reads also count against the same sandbox window.
+  // Start grading in a clean minute, before creating or confirming this case.
+  test.setTimeout(220000);
+  await new Promise((resolve) => setTimeout(resolve, 61000));
   const awb = await seed();
   const { date, msg } = slot();
   const initial = sends();

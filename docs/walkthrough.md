@@ -22,6 +22,12 @@ The sample creator has a ten-second cooldown. The sandbox quota can delay reads,
 - **What if a wrong booking is reported?** Stop automated follow-ups, take ownership, compare the confirmed date and IST slot with the exact TMS entry, and check whether there is more than one event. Do not issue a compensating booking blindly. Escalate correction to the courier desk. Tell the customer what is known. Save a sanitized regression case and monitor for the same failure.
 - **What would week one measure?** Time to first contact, no replies, failed PIN checks, opt-out compliance, duplicate outcomes, manual review rates and actual delivery scans by language, reason and brand. A booked slot is a proxy, not a delivered parcel.
 
+## Reproduce the desk incident in two minutes
+
+An earlier browser test took over the same prefilled shipment a person could open. The two desk replies were actual stored operator messages. Matching the takeover audit times to the messages explained why there was no proposal. The test now uses its own shipment.
+
+Choose a **fresh** unreachable case in Hinglish. Send “kal shaam” twice, or “parso shaam” on Saturday. Check for one proposal and no TMS reschedule. Take over in Ops. Send a different slot from Chat and check the header, saved customer message and absence of a bot reply. Release, wait for the assistant header and send the new slot again. Explain why the request during takeover was never replayed automatically. Stop before confirmation to keep the shipment unchanged.
+
 ## One change to own
 
 Teach the slot parser the word “savera”. Update both token recognition and the morning mapping in `lib/policy.ts`. Add a test with a fixed Friday clock for “kal savera”, then run `npm.cmd test`. Explain why a slot match alone never reaches the TMS write. Record only edits and tests you actually performed in the README.

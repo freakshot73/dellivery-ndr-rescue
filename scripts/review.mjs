@@ -8,7 +8,10 @@ function git(...args) {
   return p.stdout.trimEnd();
 }
 const lines = (s) => s.split(/\r?\n/).filter(Boolean);
-const allowed = new Set(lines(readFileSync('PUBLIC_FILES.txt', 'utf8')));
+const manifest = lines(readFileSync('PUBLIC_FILES.txt', 'utf8'));
+const allowed = new Set(manifest);
+if (!manifest.length || manifest.length !== allowed.size)
+  throw new Error('Empty or duplicate manifest entries');
 const known = [process.env.DEMO_TMS_KEY, process.env.APP_SECRET, process.env.OPS_PASSCODE].filter(
   Boolean,
 );
@@ -71,7 +74,13 @@ function scan(text, source = true) {
     fail('sensitive pattern or binary in source');
 }
 for (const id of ids) scan(git('cat-file', 'blob', id));
-scan(git('log', '--all', '--format=%B'));
+// Include authors, committers and annotated tag messages, without printing identities.
+for (const revision of revisions) scan(git('cat-file', 'commit', revision));
+scan(git('for-each-ref', '--format=%(refname) %(contents)', 'refs/tags'));
+const head = new Set(lines(git('ls-tree', '-r', '--name-only', 'HEAD')));
+if ([...allowed].some((p) => !head.has(p)) || git('diff', '--cached', '--name-only'))
+  console.log('Staged candidate differs from HEAD. Repeat review on the final commit.');
+if (git('rev-parse', '--is-shallow-repository') !== 'false') fail('incomplete history');
 let assets = 0;
 for (const folder of ['.next/static', 'test-results']) {
   if (!existsSync(folder)) continue;
@@ -84,6 +93,7 @@ for (const folder of ['.next/static', 'test-results']) {
 console.log({
   commits: revisions.length,
   files: index.size,
+  headFiles: head.size,
   distinctBlobs: ids.size,
   localSecrets: new Set(known).size,
   assets,

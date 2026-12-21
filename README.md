@@ -65,8 +65,11 @@ npm.cmd run test:live
 npm.cmd run test:outcomes
 npm.cmd run test:restart
 npm.cmd run test:preview
+npm.cmd run test:release
 npm.cmd run review
 ```
+
+The portable release check runs `scripts/serve.mjs` on loopback port 3199 with a reserved HTTPS origin, isolated disk and two disposable tenants. It checks exact grader responses, independent TMS evidence, the background feed, outreach, restart and disabled hooks. For the due reminder it changes only the opening time of its own unanswered fixture while that test server is stopped. No real TLS or external hostname is exercised. Allow several minutes for rate limits and background batches. The hosted tests space independent fixture calls across rate windows. Run suites one at a time.
 
 The preview starts its own loopback production origin on port 3197. It requires no external account beyond the automatically created sandbox tenant. The restart harness uses 3198, the booking suites use 3185. The restart test shortens the reminder interval to four seconds. No normal or public run enables this clock or response fault injection.
 
@@ -83,11 +86,14 @@ The optional button test needs a stable feed and expects zero additions on repla
 
 ## Test evidence · 21 December 2026
 
-- TypeScript, production build and 22 offline tests passed. They cover IST boundaries, language parsing, no-write guards, PIN repair, suppression, overlapping reminder runs, tenant isolation, pagination, rate limits, leases and metrics. 429, 503 and inconclusive writes have controlled tests.
+- TypeScript, production build and 24 offline tests passed. They cover IST boundaries, language parsing, no-write guards, PIN repair, suppression, overlapping reminder runs, tenant isolation, pagination, rate limits, leases and metrics. 429, 503 and inconclusive writes have controlled tests.
 - The original hosted tests passed 3/3, including an actual dropped success, concurrent confirmations, zero sends before confirmation and exact evaluator keys. The four additional hosted cases passed 4/4 and verify address, prepaid, return and STOP. The test transport drops the success after the sandbox accepts the POST. Each test checks the resulting state, send count and independent event.
 - The initial background scan found 2,001 unique open events across 41 pages and created zero chats during ingestion. An overlapping CLI run exited 2. After restart the one-shot scan added zero rows. A direct database check found 2,001 distinct events, one deliberately opened chat and no shipment operations for those events. Counts are observations of a disposable tenant.
 - Edge verified the inbox and two independent operator sessions. A clean production rehearsal exercised a Hindi later-delivery request, protected desk login and background polling. A separate production restart harness verified a single reminder, persisted handoff and STOP across two restarts.
 - One repeat of the restart suite was correctly refused because the synthetic source reused an opted-out contact. The harness now provisions a fresh isolated tenant for STOP tests and waits for actual persisted state. The suppression remained intact.
+- The inbox regression passed both automatic-mode browser tests. The optional manual sync button case was skipped on this run. Opening and reloading the original chat preserved all 11 messages. A separate fresh case produced the 22 December 2026 evening proposal on 21 December IST, no booking, no automatic reply during takeover and no duplicate desk bubble on repeat.
+- One shared-key rehearsal reached HTTP 429 during a write. The app left that operation pending. Separate runs now space direct fixture calls across rate windows. All three booking and four additional outcome tests passed with new cases. A pending write still needs evidence or operator review.
+- From a clean local export, the production launcher checked a distinct grading key, exact hooks and an independent timeline with zero bookings before confirmation and one on return. Automatic outreach opened the fresh synthetic case. Two restarts retained a single booking on duplicate confirmation, one due reminder and the chat. A full automatic replay retained 2,001 unique rows. Disabled hooks both returned 404. A second clean build constrained Next.js tracing to the release root, with zero outside references across 14 traces. Tests used loopback, without external HTTPS.
 - The production dependency audit reported zero advisories at check time. Results do not establish real RTO impact, hidden conversation accuracy or guaranteed hosting uptime.
 
 ## AI usage and authorship
@@ -99,6 +105,7 @@ The optional button test needs a stable feed and expects zero additions on repla
 | OpenAI Codex · booking and intake | Wrote the app, database, TMS client, polling, launcher, browser views and early tests. Inspected synthetic contracts, ran checks and diagnosed Windows and sandbox behavior. |
 | OpenAI Codex · completion | Generated multilingual rules and prompts, local classifier, safety and reminder logic, action verification, ops controls, release runner, documentation and tests. Ran the local and hosted suites, fixed replay and eligibility test assumptions, and created local commits attributed to the tool. |
 | OpenAI Codex · desk regression | Traced a demo failure to the inbox test taking over the prefilled shipment. Moved takeover to its own synthetic case, exposed ownership, added browser replay guards and ran regression tests. Preserved the original history. |
+| OpenAI Codex · release checks | Added the production rehearsal and expanded the Git scan. Diagnosed an HTTP 429 during shared-key testing, spaced independent fixture reads and retested. Added a persisted rotation for uncontactable events and an offline regression. Restricted build tracing to the project and prepared the VM runbook without deploying. |
 | Runtime | The local classifier uses a small hand-authored vocabulary and examples for clarification only. Deterministic code controls writes. No third-party model is invoked. |
 
 The first local commit records the previously tested baseline on the actual date Git was initialized. No backdating or credit for work Joseph has not performed. Update this log after personal review. Read [the walkthrough](docs/walkthrough.md) before making any submission statement.

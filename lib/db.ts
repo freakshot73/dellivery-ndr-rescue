@@ -64,7 +64,7 @@ export function unseal(value: string) {
 }
 
 async function open() {
-  mkdirSync('.local', { recursive: true });
+  mkdirSync(process.env.NDR_DATA_DIR || '.local', { recursive: true });
   const directory = resolve(
     process.env.NDR_DATA_DIR || '.local',
     process.env.NDR_TEST_RUN === '1' ? 'test-pg' : 'pg',
@@ -83,6 +83,7 @@ async function open() {
       attempted_at timestamptz NOT NULL, present boolean NOT NULL DEFAULT true,
       PRIMARY KEY(tenant,ndr_id)
     );
+    ALTER TABLE inbox ADD COLUMN IF NOT EXISTS outreach_checked_at timestamptz;
     CREATE TABLE IF NOT EXISTS feed_runs (
       tenant text PRIMARY KEY, completed_at timestamptz, last_error text
     );
