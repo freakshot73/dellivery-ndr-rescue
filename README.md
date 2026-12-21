@@ -6,6 +6,8 @@ A synthetic delivery desk with a WhatsApp-style web chat. Buyers can reschedule,
 
 **Local release candidate.** No public URL, GitHub remote, deployment, submission or attestation. Only disposable sandbox data belongs here. The app never sends a real WhatsApp message. Read [discovery](docs/discovery.md), [architecture](ARCHITECTURE.md), [walkthrough](docs/walkthrough.md), [release checklist](RELEASE.md) and the [three-line draft](SUBMISSION.txt).
 
+A private [Railway Hobby runbook](RELEASE.md#railway-hobby-candidate-after-separate-approval) covers the one-service configuration, persistent volume, secret names, deployment checks and costs. The demo remains local.
+
 ## Run on Windows
 
 Use Node 24 (tested on 24.21.0), npm, PowerShell and Edge. From the project root use a normal PowerShell terminal. The sandbox must be reachable. Stop other instances before building or starting a second server on the same database. No Docker, external model account or pilot ZIP is required.
@@ -106,6 +108,7 @@ The optional button test needs a stable feed and expects zero additions on repla
 | OpenAI Codex · completion | Generated multilingual rules and prompts, local classifier, safety and reminder logic, action verification, ops controls, release runner, documentation and tests. Ran the local and hosted suites, fixed replay and eligibility test assumptions, and created local commits attributed to the tool. |
 | OpenAI Codex · desk regression | Traced a demo failure to the inbox test taking over the prefilled shipment. Moved takeover to its own synthetic case, exposed ownership, added browser replay guards and ran regression tests. Preserved the original history. |
 | OpenAI Codex · release checks | Added the production rehearsal and expanded the Git scan. Diagnosed an HTTP 429 during shared-key testing, spaced independent fixture reads and retested. Added a persisted rotation for uncontactable events and an offline regression. Restricted build tracing to the project and prepared the VM runbook without deploying. |
+| OpenAI Codex · Railway preparation | Added the Railway launch mode, private preflight, database health probe and runbook. Validated the schema and exercised the production build on Windows. No Linux container or hosted service was started. |
 | Runtime | The local classifier uses a small hand-authored vocabulary and examples for clarification only. Deterministic code controls writes. No third-party model is invoked. |
 
 The first local commit records the previously tested baseline on the actual date Git was initialized. No backdating or credit for work Joseph has not performed. Update this log after personal review. Read [the walkthrough](docs/walkthrough.md) before making any submission statement.

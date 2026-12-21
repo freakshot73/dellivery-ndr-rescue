@@ -10,6 +10,7 @@ app/api/chat/route.ts
 app/api/desk/route.ts
 app/api/eval/conversations/[id]/messages/route.ts
 app/api/eval/conversations/route.ts
+app/api/health/route.ts
 app/api/inbox/poll/route.ts
 app/api/inbox/route.ts
 app/api/samples/route.ts
@@ -42,6 +43,7 @@ playwright.config.ts
 playwright.inbox.config.ts
 playwright.outcomes.config.ts
 playwright.preview.config.ts
+railway.json
 scripts/local.mjs
 scripts/release-check.mjs
 scripts/restart.mjs

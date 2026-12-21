@@ -1,5 +1,5 @@
 // Run after building. No browser, public listener, saved credentials or shared test database.
-import { fork } from 'node:child_process';
+import { fork, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, existsSync } from 'node:fs';
@@ -64,6 +64,12 @@ async function boot(env) {
       () => false,
     );
   });
+  const health = await fetchSafe(base + '/api/health');
+  check(
+    health.status === 200 &&
+      health.headers.get('cache-control')?.includes('no-store') &&
+      (await health.text()) === 'ok',
+  );
 }
 async function stop() {
   if (launcher?.connected) {
@@ -101,6 +107,26 @@ async function run() {
     NDR_REHEARSAL: '0',
     PORT: '3199',
   };
+  // Exercise the container-only configuration without opening a non-loopback socket.
+  stage = 'Railway preflight';
+  const preflight = (mount, port = '3199') =>
+    spawnSync(process.execPath, ['scripts/serve.mjs', '--railway', '--check'], {
+      encoding: 'utf8',
+      env: {
+        ...env,
+        PORT: port,
+        RAILWAY_ENVIRONMENT_ID: 'local-check',
+        RAILWAY_VOLUME_MOUNT_PATH: mount,
+      },
+    });
+  const ready = preflight(dir);
+  check(ready.status === 0 && ready.stdout.trim() === 'Validated listener 0.0.0.0 3199');
+  check(
+    preflight('').status === 1 &&
+      preflight(resolve(dir, 'other')).status === 1 &&
+      preflight(dir, '').status === 1,
+  );
+  console.log('PASS container bind selection and mount/port guards (dry run)');
   stage = 'production startup and origin checks';
   await boot(env);
   const join = { action: 'join', code: env.OPS_PASSCODE };
