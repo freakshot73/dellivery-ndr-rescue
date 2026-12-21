@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, useRef, type FormEvent } from 'react';
+import { Samples } from './samples';
 import { Controls, History } from './ops/controls';
 import type { View } from '../lib/engine';
 import { describe } from '../lib/policy';
@@ -90,16 +91,21 @@ export default function Desk({
   }
   const op = chat?.operation;
   const remote = chat?.remote;
-  const status =
-    op?.state === 'verified'
-      ? 'Verified'
-      : op
-        ? 'Pending verification'
-        : chat?.stopped
-          ? 'Stopped'
-          : chat?.proposal || chat?.change
-            ? 'Awaiting confirmation'
-            : 'No write';
+  const status = chat?.closed
+    ? 'Closed'
+    : chat?.stopped
+      ? 'Stopped'
+      : chat?.owned
+        ? 'Operator active'
+        : chat?.handoffAt
+          ? 'Needs operator'
+          : op?.state === 'verified'
+            ? 'Verified'
+            : op
+              ? 'Pending verification'
+              : chat?.proposal || chat?.change
+                ? 'Awaiting confirmation'
+                : 'No write';
   return (
     <>
       <header>
@@ -121,26 +127,29 @@ export default function Desk({
         </div>
         {error && <p role="alert">{error}</p>}
         {!chat ? (
-          <section className="lookup">
-            <div className="stamp">↗</div>
-            <h1>{ops ? 'Shipment lookup' : 'Delivery help'}</h1>
-            <p>Enter a sandbox AWB or choose a case from the ops inbox.</p>
-            <form onSubmit={send}>
-              <label>
-                Shipment AWB
-                <input
-                  required
-                  value={awb}
-                  onChange={(e) => setAwb(e.target.value)}
-                  placeholder="Enter sandbox AWB"
-                />
-              </label>
-              <button disabled={busy}>
-                {busy ? 'Checking shipment…' : ops ? 'View shipment' : 'Open chat'}
-              </button>
-            </form>
-            <small>Use a fresh test case for each booking.</small>
-          </section>
+          <div className="start-grid">
+            <section className="lookup">
+              <div className="stamp">↗</div>
+              <h1>{ops ? 'Shipment lookup' : 'Delivery help'}</h1>
+              <p>Enter a sandbox AWB or choose a case from the ops inbox.</p>
+              <form onSubmit={send}>
+                <label>
+                  Shipment AWB
+                  <input
+                    required
+                    value={awb}
+                    onChange={(e) => setAwb(e.target.value)}
+                    placeholder="Enter sandbox AWB"
+                  />
+                </label>
+                <button disabled={busy}>
+                  {busy ? 'Checking shipment…' : ops ? 'View shipment' : 'Open chat'}
+                </button>
+              </form>
+              <small>Use a fresh test case for each booking.</small>
+            </section>
+            <Samples />
+          </div>
         ) : (
           <>
             <div className="heading">

@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { mkdirSync } from 'node:fs';
-import type {Action,Lang} from './dialogue';
+import type { Action, Lang } from './dialogue';
 import type { Choice } from './policy';
 import type { Payload } from './tms';
 
@@ -18,24 +18,24 @@ export type Chat = {
   messages: Message[];
   proposal?: Choice;
   stopped?: boolean;
-  reason?:string;
-  lang?:Lang;
-  draft?:string;
-  change?:'address'|'payment-mode'|'rto';
-  optOut?:Operation;
-  closed?:boolean;
-  reminderAt?:string;
-  handoffAt?:string;
-  owner?:string;
-  lease?:string;
-  contact?:string;
-  audit?:{at:string;event:string}[];
+  reason?: string;
+  lang?: Lang;
+  draft?: string;
+  change?: 'address' | 'payment-mode' | 'rto';
+  optOut?: Operation;
+  closed?: boolean;
+  reminderAt?: string;
+  handoffAt?: string;
+  owner?: string;
+  lease?: string;
+  contact?: string;
+  audit?: { at: string; event: string }[];
 };
 export type Operation = {
   key: string;
   payload?: Payload;
-  kind?:Action;
-  sealed?:string;
+  kind?: Action;
+  sealed?: string;
   before: string[];
   started: string;
   state: 'pending' | 'verified';
@@ -64,7 +64,10 @@ export function unseal(value: string) {
 
 async function open() {
   mkdirSync('.local', { recursive: true });
-  const directory = resolve(process.env.NDR_DATA_DIR || '.local', process.env.NDR_TEST_RUN === '1' ? 'test-pg' : 'pg');
+  const directory = resolve(
+    process.env.NDR_DATA_DIR || '.local',
+    process.env.NDR_TEST_RUN === '1' ? 'test-pg' : 'pg',
+  );
   const pg = process.env.VITEST ? new PGlite() : new PGlite(directory);
   await pg.exec(`
     CREATE TABLE IF NOT EXISTS chats (
@@ -143,7 +146,8 @@ export async function save({ chat, op }: RecordData, first = false) {
     await db()
   ).transaction(async (tx) => {
     await tx.execute(sql`UPDATE chats SET body=${JSON.stringify(chat)}::jsonb WHERE id=${chat.id}`);
-    if(chat.stopped && chat.contact)await tx.execute(sql`INSERT INTO suppressed VALUES(${chat.contact}) ON CONFLICT DO NOTHING`);
+    if (chat.stopped && chat.contact)
+      await tx.execute(sql`INSERT INTO suppressed VALUES(${chat.contact}) ON CONFLICT DO NOTHING`);
     if (!op) return;
     // A second INSERT cannot win, even if a duplicate confirmation bypassed the lock.
     if (first)

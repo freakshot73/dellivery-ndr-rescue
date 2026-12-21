@@ -11,3 +11,14 @@ test-results/
 playwright-report/
 coverage/
 pilot*/
+next-env.d.ts
+*.dpapi
+*.pem
+*.key
+*.sqlite*
+*.db
+*.tar*
+*.csv
+*.har
+*.bak
+*.local

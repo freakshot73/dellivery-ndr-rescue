@@ -83,10 +83,10 @@ test('successive NDRs on one AWB get distinct chats, concurrent opens share one'
   await poll('chats');
   const next = await openEvent('chats', 'later');
   expect(next).not.toBe(first);
-  const all=(await inbox('chats')).rows;
+  const all = (await inbox('chats')).rows;
   expect(all).toHaveLength(2);
-  expect(all.find(r=>r.ndr_id==='later')?.chat_id).toBe(next);
-  expect(all.find(r=>r.ndr_id==='first')?.chat_id).toBe(first);
+  expect(all.find((r) => r.ndr_id === 'later')?.chat_id).toBe(next);
+  expect(all.find((r) => r.ndr_id === 'first')?.chat_id).toBe(first);
 });
 
 test('bounded 5xx retries and no retries on authorization failure', async () => {

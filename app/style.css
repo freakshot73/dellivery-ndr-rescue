@@ -536,3 +536,66 @@ aside button {
     overflow: auto;
   }
 }
+
+.start-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+  max-width: 970px;
+  margin: 6vh auto;
+  align-items: stretch;
+}
+.start-grid .lookup {
+  margin: 0;
+  width: 100%;
+  max-width: none;
+}
+.samples {
+  padding: clamp(24px, 4vw, 42px);
+  background: #0d483f;
+  color: #fff;
+}
+.sample-label {
+  color: #bef47a;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+}
+.samples h2 {
+  font-size: 30px;
+  letter-spacing: -0.6px;
+  margin: 14px 0 6px;
+}
+.samples p {
+  color: #d0e5de;
+}
+.samples p[role='alert'] {
+  color: #8b2624;
+}
+.samples select {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin: 6px 0 14px;
+  background: #fff;
+  color: #142c2c;
+  border: 1px solid #c7dcda;
+  font: inherit;
+  font-size: 16px;
+}
+.samples button {
+  background: #c4f566;
+  color: #14362e;
+  margin-top: 6px;
+}
+.samples button:enabled:hover {
+  background: #dfefa4;
+  color: #14362e;
+}
+@media (max-width: 760px) {
+  .start-grid {
+    grid-template-columns: 1fr;
+    margin: 18px 0;
+  }
+}

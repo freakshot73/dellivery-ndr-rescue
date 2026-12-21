@@ -1,4 +1,4 @@
-import {reasons,type Action} from './dialogue';
+import { reasons, type Action } from './dialogue';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { reserve, pauseUntil } from './budget';
@@ -7,7 +7,15 @@ import type { Choice } from './policy';
 const base = 'https://d2fx6o52qv8n2b.cloudfront.net';
 const feed = z.object({
   data: z.array(
-    z.object({ ndr_id: z.string(), awb: z.string(), reason_code: z.string(), status: z.string(),customer:z.object({preferred_language:z.string().optional(),phone:z.string().optional()}).optional() }),
+    z.object({
+      ndr_id: z.string(),
+      awb: z.string(),
+      reason_code: z.string(),
+      status: z.string(),
+      customer: z
+        .object({ preferred_language: z.string().optional(), phone: z.string().optional() })
+        .optional(),
+    }),
   ),
   next_page: z.number().nullable(),
 });
@@ -15,8 +23,15 @@ const shipment = z.object({
   awb: z.string(),
   status: z.string(),
   opted_out: z.boolean(),
-  payment_mode:z.string().optional(),
-  address:z.object({line1:z.string().optional(),landmark:z.string().optional(),city:z.string().optional(),pincode:z.coerce.string().optional()}).optional(),
+  payment_mode: z.string().optional(),
+  address: z
+    .object({
+      line1: z.string().optional(),
+      landmark: z.string().optional(),
+      city: z.string().optional(),
+      pincode: z.coerce.string().optional(),
+    })
+    .optional(),
   next_attempt: z.unknown(),
   timeline: z.array(z.object({ at: z.string(), event: z.string(), detail: z.unknown() })),
 });
@@ -83,6 +98,16 @@ export function tms(key: string) {
   }
   const path = (awb: string) => '/v1/shipments/' + encodeURIComponent(awb);
   return {
+    async synthetic(reason: string, language: string) {
+      const response = await request('/v1/sandbox/ndr', {
+        reason_code: reason,
+        language,
+        customer_name: 'Demo Guest',
+      });
+      if (!response.ok)
+        throw new SafeError('Example creation unavailable. Check the inbox before retrying.');
+      return z.object({ awb: z.string(), ndr_id: z.string() }).parse(await response.json());
+    },
     async page(page: number) {
       const result = pageSchema.safeParse(
         await read('/v1/ndr?status=open&page=' + page + '&per_page=50'),
@@ -102,17 +127,19 @@ export function tms(key: string) {
       if (expected && matches[0].ndr_id !== expected) return undefined;
       return matches[0];
     },
-    async serviceable(pin:string){
-      if(!/^\d{6}$/.test(pin))return false;
-      const p=z.object({valid:z.boolean(),serviceable:z.boolean(),pincode:z.coerce.string()}).parse(await read('/v1/pincodes/'+pin));
-      return p.pincode===pin && p.valid && p.serviceable;
+    async serviceable(pin: string) {
+      if (!/^\d{6}$/.test(pin)) return false;
+      const p = z
+        .object({ valid: z.boolean(), serviceable: z.boolean(), pincode: z.coerce.string() })
+        .parse(await read('/v1/pincodes/' + pin));
+      return p.pincode === pin && p.valid && p.serviceable;
     },
     async get(awb: string) {
       const result = shipment.parse(await read(path(awb)));
       if (result.awb !== awb) throw new SafeError('Shipment mismatch.');
       return result;
     },
-    async write(awb: string, payload: object, token: string, action:Action='reattempt') {
+    async write(awb: string, payload: object, token: string, action: Action = 'reattempt') {
       // One send. Never allow a read retry loop to wrap this call.
       if (process.env.NDR_TEST_RUN === '1') {
         // Test observer records counts only. No credentials, identifiers or payloads.
@@ -120,7 +147,12 @@ export function tms(key: string) {
         appendFileSync('.local/test-sends.txt', 'send\n');
       }
       const r = await request(path(awb) + '/' + action, payload, token);
-      if (r.ok && (process.env.NDR_TEST_DROP === awb || (process.env.NDR_TEST_NEW_LOSS==='1' && action!=='reattempt')) && process.env.NDR_TEST_RUN === '1') {
+      if (
+        r.ok &&
+        (process.env.NDR_TEST_DROP === awb ||
+          (process.env.NDR_TEST_NEW_LOSS === '1' && action !== 'reattempt')) &&
+        process.env.NDR_TEST_RUN === '1'
+      ) {
         await r.body?.cancel();
         throw new DroppedReceipt();
       }

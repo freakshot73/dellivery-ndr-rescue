@@ -1,4 +1,5 @@
 // Windows only. Keep the synthetic tenant and encryption key out of Git, arguments and console.
+import { resolve } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes, createHmac } from 'node:crypto';
@@ -78,8 +79,22 @@ async function main() {
     );
     return;
   }
-  const tenant = await provision(mode==='restart'?'.local/restart.dpapi':mode==='outcomes'?'.local/outcomes.dpapi':mode==='live'?'.local/regression.dpapi':'.local/tenant.dpapi', () =>
-    create('/v1/sandbox/tenants', { name: 'Disposable rescue lab' }),
+  // Hosted examples can share a phone even across different AWBs.
+  // Never reset a suppression. Tests that exercise STOP need their own new tenant.
+  const isolation = randomBytes(10).toString('hex');
+  const tenant = await provision(
+    mode === 'host'
+      ? '.local/host.dpapi'
+      : mode === 'preview'
+        ? '.local/preview.dpapi'
+        : mode === 'restart'
+          ? '.local/restart-' + isolation + '.dpapi'
+          : mode === 'outcomes'
+            ? '.local/outcomes-' + isolation + '.dpapi'
+            : mode === 'live'
+              ? '.local/regression.dpapi'
+              : '.local/tenant.dpapi',
+    () => create('/v1/sandbox/tenants', { name: 'Disposable rescue lab' }),
   );
   if (!tenant.api_key) throw new Error('Missing key');
   const seed = () =>
@@ -99,9 +114,12 @@ async function main() {
     return;
   }
   const secret = await provision('.local/key.dpapi', () => randomBytes(32).toString('hex'));
-  const demo = await provision('.local/demo.dpapi', async () => ({ awb: (await seed()).awb }));
-  const outcomes=mode==='outcomes';
-  const live = mode === 'live'||outcomes;
+  const demo =
+    mode === 'host' || mode === 'preview'
+      ? { awb: '' }
+      : await provision('.local/demo.dpapi', async () => ({ awb: (await seed()).awb }));
+  const outcomes = mode === 'outcomes';
+  const live = mode === 'live' || outcomes;
   const dropTarget = live && !outcomes ? (await seed()).awb : '';
   const env = {
     ...process.env,
@@ -113,15 +131,51 @@ async function main() {
     NEXT_TELEMETRY_DISABLED: '1',
     NDR_TEST_RUN: live ? '1' : '0',
     NDR_TEST_DROP: dropTarget,
-    NDR_TEST_NEW_LOSS: outcomes?'1':'0',
+    NDR_TEST_NEW_LOSS: outcomes ? '1' : '0',
     EVAL_ENABLED: live ? 'true' : process.env.EVAL_ENABLED || 'false',
   };
-  if(mode==='restart'){
-    const {run}=await import('./restart.mjs');
-    return run({...env,DEMO_AWB:(await seed()).awb,NDR_JOB_TEST:'1',NDR_TEST_RUN:'1',NDR_DATA_DIR:'.local/restart'});
+  if (mode === 'restart') {
+    const { run } = await import('./restart.mjs');
+    return run({
+      ...env,
+      DEMO_AWB: (await seed()).awb,
+      NDR_JOB_TEST: '1',
+      NDR_TEST_RUN: '1',
+      NDR_DATA_DIR: '.local/restart',
+    });
+  }
+  if (mode === 'preview' || mode === 'host') {
+    if (mode === 'preview')
+      Object.assign(env, {
+        PORT: '3197',
+        PUBLIC_ORIGIN: 'http://127.0.0.1:3197',
+        OPS_PASSCODE: randomBytes(22).toString('hex'),
+        EVAL_ENABLED: 'true',
+        NDR_REHEARSAL: '1',
+        NDR_DATA_DIR: resolve('.local', 'preview'),
+        DEMO_AWB: '',
+      });
+    else {
+      env.NDR_DATA_DIR = resolve('.local', 'host');
+      env.DEMO_AWB = '';
+      env.NDR_REHEARSAL = '0';
+    }
+    const args =
+      mode === 'preview'
+        ? ['node_modules/@playwright/test/cli.js', 'test', '-c', 'playwright.preview.config.ts']
+        : ['scripts/serve.mjs'];
+    const proc = spawn(process.execPath, args, { env, stdio: 'inherit' });
+    proc.on('exit', (code) => {
+      process.exitCode = code ?? 1;
+    });
+    return;
   }
   const args = live
-    ? ['node_modules/@playwright/test/cli.js', 'test', ...(outcomes?['-c','playwright.outcomes.config.ts']:[])]
+    ? [
+        'node_modules/@playwright/test/cli.js',
+        'test',
+        ...(outcomes ? ['-c', 'playwright.outcomes.config.ts'] : []),
+      ]
     : [
         'node_modules/next/dist/bin/next',
         mode === 'watch' ? 'start' : mode,
@@ -134,7 +188,14 @@ async function main() {
     process.exitCode = code ?? 1;
   });
 }
-main().catch(() => {
+main().catch((error) => {
+  if (
+    /^(Synthetic setup failed: HTTP \d{3}|Local Windows vault unavailable|Startup timeout|Port busy|Transition timeout)$/.test(
+      error.message,
+    )
+  )
+    console.error(error.message);
+  if (error.code === 'ERR_ASSERTION') console.error('Check failed at last reported stage.');
   if (mode === 'poll') {
     console.error('Sync unavailable. Check the running local app, PORT and Windows vault.');
     process.exitCode = 1;

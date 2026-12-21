@@ -14,7 +14,11 @@
     "poll": "node scripts/local.mjs poll",
     "test:inbox": "playwright test -c playwright.inbox.config.ts",
     "test:outcomes": "node scripts/local.mjs outcomes",
-    "test:restart": "node scripts/local.mjs restart"
+    "test:restart": "node scripts/local.mjs restart",
+    "test:preview": "node scripts/local.mjs preview",
+    "serve": "node scripts/serve.mjs",
+    "host": "node scripts/local.mjs host",
+    "review": "node scripts/review.mjs"
   },
   "engines": {
     "node": ">=22.15"
