@@ -15,7 +15,7 @@ const a = {
   reason_code: 'CUSTOMER_NOT_REACHABLE',
   attempted_at: '2026-12-21T01:00:00.000Z',
 };
-const b = { ...a, ndr_id: 'second', reason_code: 'ADDRESS_ISSUE' };
+const b = { ...a, ndr_id: 'second', reason_code: 'UNSUPPORTED_TEST_REASON' };
 function batch(data: (typeof a)[], page = 1, next_page: number | null = null, total = data.length) {
   return Response.json({ data, page, next_page, total });
 }
@@ -83,7 +83,10 @@ test('successive NDRs on one AWB get distinct chats, concurrent opens share one'
   await poll('chats');
   const next = await openEvent('chats', 'later');
   expect(next).not.toBe(first);
-  expect((await inbox('chats')).rows[0].chat_id).toBe(next);
+  const all=(await inbox('chats')).rows;
+  expect(all).toHaveLength(2);
+  expect(all.find(r=>r.ndr_id==='later')?.chat_id).toBe(next);
+  expect(all.find(r=>r.ndr_id==='first')?.chat_id).toBe(first);
 });
 
 test('bounded 5xx retries and no retries on authorization failure', async () => {

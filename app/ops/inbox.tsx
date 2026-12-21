@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { Inbox } from '../../lib/inbox';
 
-const supported = 'CUSTOMER_NOT_REACHABLE';
+import { reasons } from '../../lib/dialogue';
 const labels: Record<string, string> = {
   CUSTOMER_NOT_REACHABLE: 'Customer unreachable',
   ADDRESS_ISSUE: 'Address issue',
@@ -15,7 +15,10 @@ const statuses = {
   new: 'Open',
   chat: 'In chat',
   pending: 'Check booking',
-  verified: 'Booked',
+  verified: 'Verified',
+  handoff: 'Needs operator',
+  owned: 'With operator',
+  closed: 'Closed',
   stopped: 'Stopped',
 };
 const pageSize = 15;
@@ -105,15 +108,15 @@ export default function InboxPage() {
   }
 
   const rows = data?.rows || [];
-  const supportedCount = rows.filter((r) => r.reason === supported).length;
+  const supportedCount = rows.filter((r) => reasons.includes(r.reason)).length;
   const options = Array.from(new Set(rows.map((r) => r.reason))).sort();
   const matches = rows.filter(
     (r) =>
       (!reason || r.reason === reason) &&
       (!filter ||
         (filter === 'manual'
-          ? r.reason !== supported
-          : r.reason === supported && (filter === 'supported' || filter === r.workflow))) &&
+          ? !reasons.includes(r.reason)
+          : reasons.includes(r.reason) && (filter === 'supported' || filter === r.workflow))) &&
       r.awb.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const page = Math.min(index, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
@@ -142,7 +145,7 @@ export default function InboxPage() {
         <div className="heading">
           <div>
             <h1>Ops inbox</h1>
-            <p>Open delivery failures · Newest attempts first</p>
+            <p>Open failures and saved conversations · Newest attempts first</p>
           </div>
           <button className="sync" onClick={sync} disabled={syncing || !data}>
             {syncing ? 'Syncing…' : 'Sync feed'}
@@ -161,6 +164,44 @@ export default function InboxPage() {
             </b>
           )}
         </div>
+        {data && (
+          <>
+            <div className="metrics">
+              <section>
+                <small>Contacted</small>
+                <b>{data.metrics.contacted}</b>
+              </section>
+              <section>
+                <small>Resolved</small>
+                <b>{data.metrics.resolved}</b>
+              </section>
+              <section>
+                <small>Rescued · {data.metrics.rescued} cases</small>
+                <b>{data.metrics.percent === null ? '—' : data.metrics.percent + '%'}</b>
+              </section>
+              <section>
+                <small>Median resolution</small>
+                <b>
+                  {data.metrics.median === null
+                    ? '—'
+                    : data.metrics.median < 60000
+                      ? Math.round(data.metrics.median / 1000) + ' s'
+                      : Math.round(data.metrics.median / 60000) + ' min'}
+                </b>
+              </section>
+            </div>
+            <details>
+              <summary>How these totals work</summary>
+              <p>
+                All saved demo conversations, regardless of filters. Contacted counts local opening
+                messages. Resolved counts verified bookings, address updates, prepaid switches and
+                returns. Rescued divides verified non-return outcomes by all contacted cases. It
+                measures interventions, not delivery or payment. Median time runs from opening to
+                TMS verification among resolved cases.
+              </p>
+            </details>
+          </>
+        )}
         {problem && (
           <p role="alert">
             {problem}{' '}
@@ -265,7 +306,7 @@ export default function InboxPage() {
                 </thead>
                 <tbody>
                   {matches.slice(first, first + pageSize).map((r) => {
-                    const allowed = r.reason === supported;
+                    const allowed = reasons.includes(r.reason);
                     return (
                       <tr key={r.ndr_id}>
                         <td>
@@ -282,9 +323,12 @@ export default function InboxPage() {
                           {!allowed ? (
                             <small>Unsupported</small>
                           ) : r.chat_id ? (
-                            <a href={(r.workflow === 'chat' ? '/' : '/ops') + '?id=' + r.chat_id}>
-                              {r.workflow === 'chat' ? 'Resume chat' : 'View timeline'} →
-                            </a>
+                            <div className="actions">
+                              {r.workflow === 'chat' && (
+                                <a href={'/?id=' + r.chat_id}>Resume chat →</a>
+                              )}
+                              <a href={'/ops?id=' + r.chat_id}>View timeline →</a>
+                            </div>
                           ) : (
                             <button
                               className="link"
@@ -319,8 +363,8 @@ export default function InboxPage() {
           )}
         </section>
         <small>
-          Sync reads the TMS only. Opening chat saves a local conversation. No message is sent to a
-          customer.
+          Sync reads the TMS. New pilot cases can start a local web chat. No external messages are
+          sent.
         </small>
       </main>
     </>

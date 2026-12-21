@@ -1,0 +1,54 @@
+import { expect, test, vi } from 'vitest';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { insert, load, save } from '../lib/db';
+import { scope } from '../lib/tms';
+import { deskAction } from '../lib/ops';
+import { metrics } from '../lib/inbox';
+test('owner, key and lease are checked by the server. STOP always wins', async () => {
+  vi.stubEnv('APP_SECRET', randomBytes(32).toString('hex'));
+  const key = 'isolated';
+  const id = await insert({
+    id: randomUUID(),
+    tenant: scope(key),
+    awb: 'sample',
+    ndr: 'test',
+    secret: 'test',
+    messages: [],
+  });
+  await deskAction(id, key, 'first', 'take');
+  await expect(deskAction(id, key, 'other', 'reply', 'Hi')).rejects.toThrow();
+  await expect(deskAction(id, key, 'other', 'release')).rejects.toThrow();
+  await expect(deskAction(id, 'wrong', 'first', 'reply', 'Hi')).rejects.toThrow();
+  const data = await load(id);
+  data.chat.lease = new Date(0).toISOString();
+  await save(data);
+  await expect(deskAction(id, key, 'first', 'reply', 'Hi')).rejects.toThrow();
+  await deskAction(id, key, 'second', 'take');
+  const stopped = await load(id);
+  stopped.chat.stopped = true;
+  await save(stopped);
+  await expect(deskAction(id, key, 'second', 'reply', 'Hi')).rejects.toThrow();
+  vi.unstubAllEnvs();
+}, 20000);
+test('metric denominator and median exclude pending and RTO from rescues', () => {
+  const base = {
+    ndr_id: 'test',
+    awb: 'demo',
+    reason: 'test',
+    attempted_at: '',
+    chat_id: 'id',
+    workflow: 'verified' as const,
+    outcome: 'address',
+    opened_at: '2026-12-21T00:00Z',
+    resolved_at: '2026-12-21T00:02Z',
+  };
+  expect(
+    metrics([
+      base,
+      { ...base, outcome: 'rto', resolved_at: '2026-12-21T00:04Z' },
+      { ...base, resolved_at: null },
+      { ...base, resolved_at: null, chat_id: null },
+    ]),
+  ).toEqual({ contacted: 3, resolved: 2, rescued: 1, percent: 33.3, median: 180000 });
+  expect(metrics([]).percent).toBeNull();
+});

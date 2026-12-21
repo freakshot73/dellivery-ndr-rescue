@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, useRef, type FormEvent } from 'react';
+import { Controls, History } from './ops/controls';
 import type { View } from '../lib/engine';
 import { describe } from '../lib/policy';
 
@@ -63,6 +64,26 @@ export default function Desk({
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [chat]);
+  async function refreshLocal() {
+    if (!chat?.id) return;
+    try {
+      const r = await fetch('/api/chat?id=' + chat.id, { cache: 'no-store' });
+      if (!r.ok) return;
+      const updated: View = await r.json();
+      setChat((old) =>
+        old && old.id === updated.id && old.messages.length <= updated.messages.length
+          ? { ...updated, remote: old.remote }
+          : old,
+      );
+    } catch {
+      /* the next refresh can recover */
+    }
+  }
+  useEffect(() => {
+    if (!chat?.id) return;
+    const timer = setInterval(refreshLocal, 4000);
+    return () => clearInterval(timer);
+  }, [chat?.id]);
   function send(e: FormEvent) {
     e.preventDefault();
     if (!busy) void request(chat ? { id: chat.id, text } : { awb });
@@ -76,7 +97,7 @@ export default function Desk({
         ? 'Pending verification'
         : chat?.stopped
           ? 'Stopped'
-          : (chat?.proposal||chat?.change)
+          : chat?.proposal || chat?.change
             ? 'Awaiting confirmation'
             : 'No write';
   return (
@@ -102,8 +123,8 @@ export default function Desk({
         {!chat ? (
           <section className="lookup">
             <div className="stamp">↗</div>
-            <h1>{ops ? 'Shipment lookup' : 'Reschedule delivery'}</h1>
-            <p>Open a customer-unreachable case by its air waybill number.</p>
+            <h1>{ops ? 'Shipment lookup' : 'Delivery help'}</h1>
+            <p>Enter a sandbox AWB or choose a case from the ops inbox.</p>
             <form onSubmit={send}>
               <label>
                 Shipment AWB
@@ -125,44 +146,50 @@ export default function Desk({
             <div className="heading">
               <div>
                 <h1>{ops ? 'Shipment details' : 'Delivery chat'}</h1>
-                <p>AWB {chat.awb} · {(chat.reason||'CUSTOMER_NOT_REACHABLE').replaceAll('_',' ')}</p>
+                <p>
+                  AWB {chat.awb} · {(chat.reason || 'CUSTOMER_NOT_REACHABLE').replaceAll('_', ' ')}
+                </p>
               </div>
-              <a href={ops ? '/ops' : '/'}>{ops?'Back to inbox':'Switch AWB'}</a>
+              <a href={ops ? '/ops' : '/'}>{ops ? 'Back to inbox' : 'Switch AWB'}</a>
             </div>
             <div className="columns">
-              <section className="conversation">
-                <div className="bar">
-                  <b>D</b>
-                  <div>
-                    Dellivery{' '}
-                    <small>{ops ? 'Saved transcript' : 'Delivery assistant · Hinglish'}</small>
+              <div>
+                <section className="conversation">
+                  <div className="bar">
+                    <b>D</b>
+                    <div>
+                      Dellivery <small>{ops ? 'Saved transcript' : 'Delivery assistant'}</small>
+                    </div>
                   </div>
-                </div>
-                <div className="thread" ref={box}>
-                  {chat.messages.map((m, i) => (
-                    <article key={i} className={m.who}>
-                      {m.text}
-                      <time>{time(m.at)} IST</time>
-                    </article>
-                  ))}
-                  {busy && <small>Checking…</small>}
-                </div>
-                {!ops && !chat.stopped && !chat.closed && (
-                  <form className="composer" onSubmit={send}>
-                    <input
-                      aria-label="Message"
-                      placeholder="Type a message"
-                      value={text}
-                      onChange={(e) => setText(e.target.value)}
-                      maxLength={500}
-                      required
-                      autoComplete="off"
-                    />
-                    <button disabled={busy || !text.trim()}>Send</button>
-                  </form>
-                )}
-              </section>
+                  <div className="thread" aria-live="polite" ref={box}>
+                    {chat.messages.map((m, i) => (
+                      <article key={i} className={m.who}>
+                        {m.who === 'ops' && <b>Delivery desk · </b>}
+                        {m.text}
+                        <time>{time(m.at)} IST</time>
+                      </article>
+                    ))}
+                    {busy && <small>Checking…</small>}
+                  </div>
+                  {!ops && !chat.stopped && !chat.closed && (
+                    <form className="composer" onSubmit={send}>
+                      <input
+                        aria-label="Message"
+                        placeholder="Type a message"
+                        value={text}
+                        onChange={(e) => setText(e.target.value)}
+                        maxLength={500}
+                        required
+                        autoComplete="off"
+                      />
+                      <button disabled={busy || !text.trim()}>Send</button>
+                    </form>
+                  )}
+                </section>
+                {ops && <History chat={chat} />}
+              </div>
               <aside>
+                {ops && <Controls chat={chat} refresh={refreshLocal} />}
                 <section>
                   <h2>{ops ? 'Write status' : 'Delivery request'}</h2>
                   <strong className={op?.state}>{status}</strong>
@@ -170,9 +197,11 @@ export default function Desk({
                     {op?.choice ||
                       (chat.proposal
                         ? describe(chat.proposal)
-                        : chat.change ? 'Confirm '+chat.change : chat.stopped
-                          ? 'Messages paused'
-                          : 'Choose a date and slot in chat.')}
+                        : chat.change
+                          ? 'Confirm ' + chat.change
+                          : chat.stopped
+                            ? 'Messages paused'
+                            : 'Choose a date and slot in chat.')}
                   </p>
                   {ops && op && (
                     <>
@@ -181,23 +210,31 @@ export default function Desk({
                       {op.verifiedAt && <small>Verified · {time(op.verifiedAt)}</small>}
                     </>
                   )}
-                  {chat.stopped && <small>Outbound chat stopped locally</small>}
-                  {!ops && !op && !chat.stopped && !chat.closed && (
-                    <>
-                      <h2>Eligible dates · IST</h2>
-                      {chat.dates.map((d) => (
-                        <button
-                          disabled={busy}
-                          className="outline"
-                          key={d}
-                          onClick={() => setText(d + ' ')}
-                        >
-                          {d}
-                        </button>
-                      ))}
-                      <p>Subah · Dopahar · Shaam</p>
-                    </>
-                  )}
+                  {chat.owned && <small>Desk operator active · assistant paused</small>}
+                  {chat.handoffAt && !chat.owned && <small>Waiting for desk</small>}
+                  {chat.stopped && <small>Messages stopped · {chat.optOut || 'suppressed'}</small>}
+                  {!ops &&
+                    !op &&
+                    !chat.stopped &&
+                    !chat.closed &&
+                    !chat.change &&
+                    !chat.owned &&
+                    !chat.handoffAt && (
+                      <>
+                        <h2>Eligible dates · IST</h2>
+                        {chat.dates.map((d) => (
+                          <button
+                            disabled={busy}
+                            className="outline"
+                            key={d}
+                            onClick={() => setText(d + ' ')}
+                          >
+                            {d}
+                          </button>
+                        ))}
+                        <p>Subah · Dopahar · Shaam</p>
+                      </>
+                    )}
                   {!ops && <a href={'/ops?id=' + chat.id}>Open ops timeline →</a>}
                 </section>
                 {ops && (
@@ -205,7 +242,10 @@ export default function Desk({
                     <h2>Independent TMS read</h2>
                     {remote ? (
                       <>
-                        <b>{remote.status}</b><small>Payment · {remote.payment} {remote.optedOut?' · Opted out':''}</small>
+                        <b>{remote.status}</b>
+                        <small>
+                          Payment · {remote.payment} {remote.optedOut ? ' · Opted out' : ''}
+                        </small>
                         <p>{remote.next || 'No re-attempt slot'}</p>
                         <small>Checked {time(remote.checkedAt)} IST</small>
                         <h2>Shipment timeline</h2>

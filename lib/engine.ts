@@ -206,7 +206,8 @@ export async function view(id: string, key: string, refresh = false) {
       proposal: chat.proposal,
       stopped:await blocked(chat), closed:chat.closed, reason:chat.reason,lang:chat.lang,change:chat.change,
       optOut:chat.optOut?.state, reminderAt:chat.reminderAt,handoffAt:chat.handoffAt,owned:!!chat.owner,audit:chat.audit||[],
-      dates: options(),
+      operations:[data.op,chat.optOut].flatMap(o=>o?[{started:o.started,verifiedAt:o.verifiedAt,action:o.kind||'reattempt'}]:[]),
+      dates:options(),
       operation: op && {
         state: op.state,
         receipt: op.receipt,

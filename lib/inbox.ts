@@ -3,7 +3,7 @@ import { db } from './db';
 import { scope, SafeError, tms, type SourceEvent } from './tms';
 import { start } from './engine';
 
-export const supported = 'CUSTOMER_NOT_REACHABLE';
+import { reasons } from './dialogue';
 type Progress = { pages: number; rows: number; total: number };
 const state = globalThis as typeof globalThis & { ndrRuns?: Map<string, Progress> };
 const running = (state.ndrRuns ??= new Map<string, Progress>());
@@ -87,24 +87,57 @@ type InboxRow = {
   reason: string;
   attempted_at: string;
   chat_id: string | null;
-  workflow: 'verified' | 'pending' | 'stopped' | 'chat' | 'new';
+  workflow: 'verified' | 'pending' | 'stopped' | 'chat' | 'new' | 'handoff' | 'owned' | 'closed';
+  outcome: string | null;
+  resolved_at: string | null;
+  opened_at: string | null;
 };
+export function metrics(rows: InboxRow[]) {
+  const contacted = rows.filter((r) => r.chat_id).length;
+  const resolved = rows.filter((r) => r.resolved_at);
+  const rescued = resolved.filter((r) =>
+    ['reattempt', 'address', 'payment-mode'].includes(r.outcome || ''),
+  ).length;
+  const times = resolved
+    .map((r) => Date.parse(r.resolved_at!) - Date.parse(r.opened_at!))
+    .filter((n) => n >= 0)
+    .sort((a, b) => a - b);
+  const mid = Math.floor(times.length / 2);
+  const median = times.length ? (times[mid] + times[Math.floor((times.length - 1) / 2)]) / 2 : null;
+  return {
+    contacted,
+    resolved: resolved.length,
+    rescued,
+    median,
+    percent: contacted ? Math.round((rescued * 1000) / contacted) / 10 : null,
+  };
+}
 export async function inbox(key: string) {
-  const tenant = tenantFor(key);
-  const store = await db();
+  const tenant = tenantFor(key),
+    store = await db();
   const run = await store.execute<{ completed_at: string | null; last_error: string | null }>(
     sql`SELECT completed_at,last_error FROM feed_runs WHERE tenant=${tenant}`,
   );
   const rows = await store.execute<InboxRow>(sql`
-    SELECT i.ndr_id,i.awb,i.reason,i.attempted_at,c.id AS chat_id,
-      CASE WHEN o.chat_id IS NOT NULL THEN o.body->>'state'
-        WHEN c.body->>'stopped'='true' THEN 'stopped'
+    WITH queue AS (SELECT * FROM inbox WHERE tenant=${tenant}),
+      local AS (SELECT * FROM chats WHERE tenant=${scope(key)})
+    SELECT coalesce(i.ndr_id,c.body->>'ndr') AS ndr_id, coalesce(i.awb,c.awb) AS awb,
+      coalesce(i.reason,c.body->>'reason','CUSTOMER_NOT_REACHABLE') AS reason,
+      coalesce(i.attempted_at,(c.body->'messages'->0->>'at')::timestamptz) AS attempted_at,c.id AS chat_id,
+      c.body->'messages'->0->>'at' AS opened_at, o.body->>'verifiedAt' AS resolved_at,
+      CASE WHEN o.chat_id IS NOT NULL THEN coalesce(o.body->>'kind','reattempt') END AS outcome,
+      CASE WHEN c.body->>'stopped'='true' THEN 'stopped'
+        WHEN c.body->>'owner' IS NOT NULL THEN 'owned'
+        WHEN c.body->>'handoffAt' IS NOT NULL THEN 'handoff'
+        WHEN c.body->>'closed'='true' THEN 'closed'
+        WHEN o.chat_id IS NOT NULL THEN o.body->>'state'
         WHEN c.id IS NOT NULL THEN 'chat' ELSE 'new' END AS workflow
-    FROM inbox i LEFT JOIN chats c ON c.tenant=${scope(key)} AND c.body->>'ndr'=i.ndr_id AND c.awb=i.awb
-    LEFT JOIN operations o ON o.chat_id=c.id WHERE i.tenant=${tenant} AND i.present
-    ORDER BY i.attempted_at DESC,i.ndr_id`);
+    FROM queue i FULL JOIN local c ON c.body->>'ndr'=i.ndr_id AND c.awb=i.awb
+    LEFT JOIN operations o ON o.chat_id=c.id WHERE i.present OR c.id IS NOT NULL
+    ORDER BY attempted_at DESC,ndr_id`);
   return {
     rows: rows.rows,
+    metrics: metrics(rows.rows),
     progress: running.get(tenant),
     last: run.rows[0]?.completed_at,
     error: run.rows[0]?.last_error,
@@ -119,6 +152,7 @@ export async function openEvent(key: string, ndr: string) {
   ).execute<{ awb: string; reason: string }>(sql`
     SELECT awb,reason FROM inbox WHERE tenant=${tenantFor(key)} AND ndr_id=${ndr} AND present`);
   const row = result.rows[0];
-  if (row?.reason !== supported) throw new SafeError('No supported open event. Refresh the inbox.');
+  if (!row || !reasons.includes(row.reason))
+    throw new SafeError('No supported open event. Refresh the inbox.');
   return start(row.awb, key, ndr);
 }

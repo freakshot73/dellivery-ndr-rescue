@@ -461,3 +461,78 @@ aside button {
     text-align: right;
   }
 }
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin: 18px 0 10px;
+}
+.metrics section {
+  padding: 16px 20px;
+}
+.metrics b {
+  display: block;
+  font-size: 28px;
+  color: #10483e;
+}
+.metrics section:first-child {
+  background: #0c5148;
+}
+.metrics section:first-child b,
+.metrics section:first-child small {
+  color: white;
+}
+.inbox details {
+  font-size: 14px;
+  margin: 0 0 20px;
+  color: #435b54;
+}
+.inbox summary {
+  cursor: pointer;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-direction: column;
+}
+.history {
+  margin-top: 18px;
+  padding: 20px;
+}
+.history-event {
+  padding: 10px 12px;
+  border-left: 2px solid #8ac4ae;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: #f6faf9;
+  font-size: 14px;
+}
+.controls input {
+  margin-top: 12px;
+}
+.thread .ops {
+  background: #fff4d2;
+}
+.owned,
+.handoff {
+  background: #ffe6ae;
+}
+@media (max-width: 800px) {
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .metrics section {
+    padding: 12px;
+  }
+  .columns > div {
+    min-width: 0;
+  }
+  .columns .history {
+    max-height: 232px;
+    overflow: auto;
+  }
+}

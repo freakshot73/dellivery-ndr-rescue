@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-test('Ops inbox navigation, filters, safe unsupported rows and saved chat', async ({ page }) => {
+test('Ops inbox navigation, filters, reason filtering and saved chat', async ({ page }) => {
   await page.goto('/');
   const awb = await page.getByLabel('Shipment AWB').inputValue();
   await page.getByRole('link', { name: 'Ops inbox' }).click();
@@ -7,9 +7,9 @@ test('Ops inbox navigation, filters, safe unsupported rows and saved chat', asyn
   await expect(page.locator('tbody tr')).toHaveCount(15);
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.locator('.pages')).toContainText('16–30');
-  await page.getByRole('combobox', { name: 'Status' }).selectOption('manual');
-  await expect(page.locator('tbody tr').first()).toContainText('Unsupported');
-  await expect(page.locator('tbody button,tbody a')).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Reason' }).selectOption('ADDRESS_ISSUE');
+  await expect(page.locator('tbody tr').first()).toContainText('Address issue');
+  await expect(page.locator('.metrics')).toContainText('Rescued');
   await page.getByLabel('Search AWB').fill('no-such-synthetic-case');
   await expect(page.getByText('No events match your filters.', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters' }).click();
@@ -53,4 +53,51 @@ test('Optional full replay via the manual Sync feed control', async ({ page }) =
   expect(summary.added).toBe(0);
   await expect(page.getByRole('button', { name: 'Sync feed' })).toBeEnabled();
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+});
+
+test('Two private sessions: exclusive takeover, live operator reply, release and no write', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open chat' }).click();
+  await page.getByText('Open ops timeline →').click();
+  const detail = page.url();
+  const second = await browser.newContext({ baseURL });
+  const other = await second.newPage();
+  const customer = await second.newPage();
+  const login = async (p: typeof page) => {
+    const join = p.getByRole('button', { name: 'Join desk' });
+    await expect(join).toBeVisible();
+    if (await p.getByLabel('Desk code').count())
+      await p.getByLabel('Desk code').fill(process.env.OPS_PASSCODE!);
+    await join.click();
+  };
+  await login(page);
+  await page.getByRole('button', { name: 'Take over' }).click();
+  await expect(page.getByLabel('Operator message')).toBeVisible();
+  try {
+    await other.goto(detail);
+    await login(other);
+    await expect(other.getByText('Owned by another operator')).toBeVisible();
+    await customer.goto(detail.replace('/ops?', '/?'));
+    const box = customer.getByLabel('Message', { exact: true });
+    await box.fill('kal shaam');
+    await customer.getByRole('button', { name: 'Send' }).click();
+    await expect(box).toHaveValue('');
+    await expect(customer.locator('aside')).toContainText('No write');
+    await expect(customer.locator('aside')).toContainText('assistant paused');
+    const field = page.getByLabel('Operator message');
+    await field.fill('I can offer a discount');
+    await page.getByRole('button', { name: 'Send as operator' }).click();
+    await expect(page.locator('.controls [role=alert]')).toBeVisible();
+    await field.fill('I am checking the delivery details.');
+    await page.getByRole('button', { name: 'Send as operator' }).click();
+    await expect(customer.locator('.thread .ops').last()).toContainText('checking the delivery');
+  } finally {
+    await page.getByRole('button', { name: 'Release to assistant' }).click();
+    await expect(page.getByRole('button', { name: 'Take over' })).toBeVisible();
+    await second.close();
+  }
 });
