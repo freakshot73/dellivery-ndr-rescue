@@ -1,3 +1,4 @@
+import {reasons,type Action} from './dialogue';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { reserve, pauseUntil } from './budget';
@@ -6,7 +7,7 @@ import type { Choice } from './policy';
 const base = 'https://d2fx6o52qv8n2b.cloudfront.net';
 const feed = z.object({
   data: z.array(
-    z.object({ ndr_id: z.string(), awb: z.string(), reason_code: z.string(), status: z.string() }),
+    z.object({ ndr_id: z.string(), awb: z.string(), reason_code: z.string(), status: z.string(),customer:z.object({preferred_language:z.string().optional(),phone:z.string().optional()}).optional() }),
   ),
   next_page: z.number().nullable(),
 });
@@ -14,6 +15,8 @@ const shipment = z.object({
   awb: z.string(),
   status: z.string(),
   opted_out: z.boolean(),
+  payment_mode:z.string().optional(),
+  address:z.object({line1:z.string().optional(),landmark:z.string().optional(),city:z.string().optional(),pincode:z.coerce.string().optional()}).optional(),
   next_attempt: z.unknown(),
   timeline: z.array(z.object({ at: z.string(), event: z.string(), detail: z.unknown() })),
 });
@@ -88,31 +91,36 @@ export function tms(key: string) {
         throw new SafeError('Unexpected TMS page. Last complete inbox retained.');
       return result.data;
     },
-    async find(awb: string, expected?: string) {
+    async event(awb: string, expected?: string) {
       const result = feed.parse(await read('/v1/ndr?awb=' + encodeURIComponent(awb)));
       const matches = result.data.filter(
-        (n) => n.awb === awb && n.status === 'open' && n.reason_code === 'CUSTOMER_NOT_REACHABLE',
+        (n) => n.awb === awb && n.status === 'open' && reasons.includes(n.reason_code),
       );
       if (matches.length === 0 && result.next_page === null) return undefined;
       if (matches.length !== 1 || result.next_page !== null)
-        throw new SafeError('Expected one open customer-unreachable NDR.');
+        throw new SafeError('Expected a single supported open NDR.');
       if (expected && matches[0].ndr_id !== expected) return undefined;
-      return matches[0].ndr_id;
+      return matches[0];
+    },
+    async serviceable(pin:string){
+      if(!/^\d{6}$/.test(pin))return false;
+      const p=z.object({valid:z.boolean(),serviceable:z.boolean(),pincode:z.coerce.string()}).parse(await read('/v1/pincodes/'+pin));
+      return p.pincode===pin && p.valid && p.serviceable;
     },
     async get(awb: string) {
       const result = shipment.parse(await read(path(awb)));
       if (result.awb !== awb) throw new SafeError('Shipment mismatch.');
       return result;
     },
-    async write(awb: string, payload: Payload, token: string) {
+    async write(awb: string, payload: object, token: string, action:Action='reattempt') {
       // One send. Never allow a read retry loop to wrap this call.
       if (process.env.NDR_TEST_RUN === '1') {
         // Test observer records counts only. No credentials, identifiers or payloads.
         const { appendFileSync } = await import('node:fs');
         appendFileSync('.local/test-sends.txt', 'send\n');
       }
-      const r = await request(path(awb) + '/reattempt', payload, token);
-      if (r.ok && process.env.NDR_TEST_DROP === awb && process.env.NDR_TEST_RUN === '1') {
+      const r = await request(path(awb) + '/' + action, payload, token);
+      if (r.ok && (process.env.NDR_TEST_DROP === awb || (process.env.NDR_TEST_NEW_LOSS==='1' && action!=='reattempt')) && process.env.NDR_TEST_RUN === '1') {
         await r.body?.cancel();
         throw new DroppedReceipt();
       }

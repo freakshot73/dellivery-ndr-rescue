@@ -76,7 +76,7 @@ export default function Desk({
         ? 'Pending verification'
         : chat?.stopped
           ? 'Stopped'
-          : chat?.proposal
+          : (chat?.proposal||chat?.change)
             ? 'Awaiting confirmation'
             : 'No write';
   return (
@@ -125,9 +125,9 @@ export default function Desk({
             <div className="heading">
               <div>
                 <h1>{ops ? 'Shipment details' : 'Delivery chat'}</h1>
-                <p>AWB {chat.awb} · Customer unreachable</p>
+                <p>AWB {chat.awb} · {(chat.reason||'CUSTOMER_NOT_REACHABLE').replaceAll('_',' ')}</p>
               </div>
-              <a href={ops ? '/ops' : '/'}>{ops ? 'Back to inbox' : 'Switch AWB'}</a>
+              <a href={ops ? '/ops' : '/'}>{ops?'Back to inbox':'Switch AWB'}</a>
             </div>
             <div className="columns">
               <section className="conversation">
@@ -147,7 +147,7 @@ export default function Desk({
                   ))}
                   {busy && <small>Checking…</small>}
                 </div>
-                {!ops && !chat.stopped && (
+                {!ops && !chat.stopped && !chat.closed && (
                   <form className="composer" onSubmit={send}>
                     <input
                       aria-label="Message"
@@ -170,7 +170,7 @@ export default function Desk({
                     {op?.choice ||
                       (chat.proposal
                         ? describe(chat.proposal)
-                        : chat.stopped
+                        : chat.change ? 'Confirm '+chat.change : chat.stopped
                           ? 'Messages paused'
                           : 'Choose a date and slot in chat.')}
                   </p>
@@ -182,7 +182,7 @@ export default function Desk({
                     </>
                   )}
                   {chat.stopped && <small>Outbound chat stopped locally</small>}
-                  {!ops && !op && !chat.stopped && (
+                  {!ops && !op && !chat.stopped && !chat.closed && (
                     <>
                       <h2>Eligible dates · IST</h2>
                       {chat.dates.map((d) => (
@@ -205,8 +205,8 @@ export default function Desk({
                     <h2>Independent TMS read</h2>
                     {remote ? (
                       <>
-                        <b>{remote.status}</b>
-                        <p>{remote.next || 'No confirmed slot visible'}</p>
+                        <b>{remote.status}</b><small>Payment · {remote.payment} {remote.optedOut?' · Opted out':''}</small>
+                        <p>{remote.next || 'No re-attempt slot'}</p>
                         <small>Checked {time(remote.checkedAt)} IST</small>
                         <h2>Shipment timeline</h2>
                         {remote.timeline.map((e, i) => (

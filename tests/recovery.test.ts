@@ -40,9 +40,9 @@ test('uncertain 500 stays pending across duplicate turns until a matching read, 
       persisted =
         saved.op?.state === 'pending' &&
         saved.op.key === new Headers(init.headers).get('Idempotency-Key') &&
-        saved.op.payload.note === request.note &&
-        saved.op.payload.date === request.date &&
-        saved.op.payload.slot === request.slot;
+        saved.op.payload!.note === request.note &&
+        saved.op.payload!.date === request.date &&
+        saved.op.payload!.slot === request.slot;
       return new Response(null, { status: 500 });
     }
     const timeline = [{ event: 'DELIVERY_FAILED', at: 'before', detail: '' }];

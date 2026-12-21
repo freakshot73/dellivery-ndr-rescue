@@ -78,9 +78,7 @@ async function main() {
     );
     return;
   }
-  // Keep booking regression traffic off the inbox tenant's shared quota.
-  const live = mode === 'live';
-  const tenant = await provision(live ? '.local/regression.dpapi' : '.local/tenant.dpapi', () =>
+  const tenant = await provision(mode==='outcomes'?'.local/outcomes.dpapi':mode==='live'?'.local/regression.dpapi':'.local/tenant.dpapi', () =>
     create('/v1/sandbox/tenants', { name: 'Disposable rescue lab' }),
   );
   if (!tenant.api_key) throw new Error('Missing key');
@@ -102,7 +100,9 @@ async function main() {
   }
   const secret = await provision('.local/key.dpapi', () => randomBytes(32).toString('hex'));
   const demo = await provision('.local/demo.dpapi', async () => ({ awb: (await seed()).awb }));
-  const dropTarget = live ? (await seed()).awb : '';
+  const outcomes=mode==='outcomes';
+  const live = mode === 'live'||outcomes;
+  const dropTarget = live && !outcomes ? (await seed()).awb : '';
   const env = {
     ...process.env,
     APP_SECRET: secret,
@@ -113,10 +113,11 @@ async function main() {
     NEXT_TELEMETRY_DISABLED: '1',
     NDR_TEST_RUN: live ? '1' : '0',
     NDR_TEST_DROP: dropTarget,
+    NDR_TEST_NEW_LOSS: outcomes?'1':'0',
     EVAL_ENABLED: live ? 'true' : process.env.EVAL_ENABLED || 'false',
   };
   const args = live
-    ? ['node_modules/@playwright/test/cli.js', 'test']
+    ? ['node_modules/@playwright/test/cli.js', 'test', ...(outcomes?['-c','playwright.outcomes.config.ts']:[])]
     : [
         'node_modules/next/dist/bin/next',
         mode === 'watch' ? 'start' : mode,

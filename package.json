@@ -12,7 +12,8 @@
     "seed": "node scripts/local.mjs seed",
     "start:poll": "node scripts/local.mjs watch",
     "poll": "node scripts/local.mjs poll",
-    "test:inbox": "playwright test -c playwright.inbox.config.ts"
+    "test:inbox": "playwright test -c playwright.inbox.config.ts",
+    "test:outcomes": "node scripts/local.mjs outcomes"
   },
   "engines": {
     "node": ">=22.15"

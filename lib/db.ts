@@ -4,10 +4,11 @@ import { sql } from 'drizzle-orm';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { mkdirSync } from 'node:fs';
+import type {Action,Lang} from './dialogue';
 import type { Choice } from './policy';
 import type { Payload } from './tms';
 
-export type Message = { who: 'agent' | 'customer'; text: string; at: string };
+export type Message = { who: 'agent' | 'customer' | 'ops'; text: string; at: string };
 export type Chat = {
   id: string;
   awb: string;
@@ -17,10 +18,24 @@ export type Chat = {
   messages: Message[];
   proposal?: Choice;
   stopped?: boolean;
+  reason?:string;
+  lang?:Lang;
+  draft?:string;
+  change?:'address'|'payment-mode'|'rto';
+  optOut?:Operation;
+  closed?:boolean;
+  reminderAt?:string;
+  handoffAt?:string;
+  owner?:string;
+  lease?:string;
+  contact?:string;
+  audit?:{at:string;event:string}[];
 };
 export type Operation = {
   key: string;
-  payload: Payload;
+  payload?: Payload;
+  kind?:Action;
+  sealed?:string;
   before: string[];
   started: string;
   state: 'pending' | 'verified';
