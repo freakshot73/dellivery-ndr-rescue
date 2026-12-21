@@ -13,7 +13,8 @@
     "start:poll": "node scripts/local.mjs watch",
     "poll": "node scripts/local.mjs poll",
     "test:inbox": "playwright test -c playwright.inbox.config.ts",
-    "test:outcomes": "node scripts/local.mjs outcomes"
+    "test:outcomes": "node scripts/local.mjs outcomes",
+    "test:restart": "node scripts/local.mjs restart"
   },
   "engines": {
     "node": ">=22.15"

@@ -1,18 +1,22 @@
-// Next starts this Node server hook once. No browser session is required.
-export async function register() {
-  if (process.env.NEXT_RUNTIME !== 'nodejs' || process.env.NDR_POLL_ENABLED !== 'true') return;
-  const runtime = globalThis as typeof globalThis & { feedTimer?: NodeJS.Timeout };
-  if (runtime.feedTimer) return;
-  const { poll } = await import('./lib/inbox');
-  const tick = async () => {
-    try {
-      await poll(process.env.DEMO_TMS_KEY!);
-    } catch {
-      console.error('Feed sync unavailable. Check local storage.');
-    } finally {
-      runtime.feedTimer = setTimeout(tick, 5 * 60 * 1000);
-      runtime.feedTimer.unref();
-    }
-  };
-  runtime.feedTimer = setTimeout(tick, 500);
+export async function register(){
+  if(process.env.NEXT_RUNTIME!=='nodejs'||!process.env.DEMO_TMS_KEY)return;
+  const shared=globalThis as typeof globalThis & {ndrWorkers?:boolean};
+  if(shared.ndrWorkers)return;
+  shared.ndrWorkers=true;
+  const {poll}=await import('./lib/inbox');
+  const {reminders,outreach}=await import('./lib/jobs');
+  const key=process.env.DEMO_TMS_KEY;
+  function repeat(fn:()=>Promise<unknown>,interval:number){
+    const run=async()=>{
+      try{await fn();}catch{console.error('Background task failed. Check the ops inbox.');}
+      finally{setTimeout(run,interval).unref();}
+    };
+    setTimeout(run,500).unref();
+  }
+  const test=process.env.NDR_JOB_TEST==='1' && process.env.NDR_TEST_RUN==='1';
+  repeat(()=>reminders(Date.now(),test?4000:1800000),test?500:30000);
+  if(process.env.NDR_POLL_ENABLED==='true'){
+    repeat(()=>poll(key),300000);
+    repeat(()=>outreach(key),60000);
+  }
 }

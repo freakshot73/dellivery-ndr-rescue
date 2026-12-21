@@ -7,6 +7,7 @@ import {confirmation,stopRequested,forbidden} from './dialogue';
 // phrases in the transcript and suppress contact details and address fragments.
 export function redact(t:string,address=false){
   if(address&&!confirmation(t)&&!stopRequested(t))return '[Address input hidden]';
+  if(/^\d{4}-\d{2}-\d{2} (subah|dopahar|shaam|morning|afternoon|evening)$/i.test(t))return t;
   if(/(?:[0-9०-९௦-௯][ .()-]*){5,}|@|https?:|bearer |(?:pin(?:code)?|house|flat|road|street|lane|landmark|address|my name|mera naam|पता|मकान|முகவரி|தெரு)\b/i.test(t))
     return '[Private details hidden]';
   return t.replace(/\b[A-Za-z0-9_-]{22,}\b/g,'[hidden]');
@@ -23,9 +24,6 @@ export async function blocked(chat:Chat){
   if(!chat.contact)return false;
   const result=await (await db()).execute(sql`SELECT 1 FROM suppressed WHERE contact=${chat.contact}`);
   return result.rows.length>0;
-}
-export async function suppress(chat:Chat){
-  if(chat.contact)await (await db()).execute(sql`INSERT INTO suppressed VALUES(${chat.contact}) ON CONFLICT DO NOTHING`);
 }
 
 // Small local multinomial naive Bayes classifier. It may select a clarification

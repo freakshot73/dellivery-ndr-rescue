@@ -1,3 +1,4 @@
+import {blocked,contactOf,redact,features,clarify} from './safety';
 import {say,opener,language,detect,displaySlot,confirmation,stopRequested,online,forbidden,abusive,refused,parseAddress,complete,slotDecision,dateHelp,type Address,type Action,type Lang} from './dialogue';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -37,7 +38,9 @@ export async function start(awb: string, key: string, eventId?: string) {
   if (!ndr) throw new SafeError('No open supported NDR.');
   available(await api.get(awb));
   const lang=language(event?.customer?.preferred_language); const reason=event!.reason_code;
-  const chat: Chat = {lang,reason, id: randomUUID(), tenant, awb, ndr, secret: seal(key), messages: [] };
+  const contact=contactOf(tenant,awb,event?.customer?.phone);
+  const chat: Chat = {contact,lang,reason, id: randomUUID(), tenant, awb, ndr, secret: seal(key), messages: [] };
+  if(await blocked(chat))throw new SafeError('Contact opted out.');
   message(chat, 'agent', opener(lang,reason));
   return insert(chat);
 }
@@ -134,7 +137,8 @@ async function converse(data:RecordData,api:Client,t:string){
     reply(say(l,'stopped'));
     await save(data);
     const base=await api.get(c.awb).catch(()=>undefined);
-    if(base&&!base.opted_out)await sendOnce(data,api,'opt-out',{},base);
+    if(base?.opted_out)return;
+    await sendOnce(data,api,'opt-out',{},base??{awb:c.awb,timeline:[],status:'unknown',next_attempt:null,opted_out:false});
     return;
   }
   if(c.owner||c.handoffAt||c.closed)return;
@@ -169,7 +173,8 @@ async function converse(data:RecordData,api:Client,t:string){
     c.change='address';
     return reply(say(l,'addressCheck')+' ••••'+d.pincode.slice(-2)+'? '+say(l,'confirm'));
   }
-  reply(opener(l,c.reason||'CUSTOMER_NOT_REACHABLE'));
+  const hint=clarify(features(t));
+  reply(hint==='slot' ? say(l,'slot') : opener(l,c.reason||'CUSTOMER_NOT_REACHABLE'));
 }
 
 export async function turn(id:string,text:string,demoKey?:string){
@@ -177,10 +182,10 @@ export async function turn(id:string,text:string,demoKey?:string){
     const data=await load(id);
     const c=data.chat;
     authorize(c,demoKey);
-    if(c.stopped)return [];
+    if(await blocked(c))return [];
     const index=c.messages.length;
     const sensitive=c.reason==='ADDRESS_ISSUE'&&!confirmation(text)&&!stopRequested(text);
-    message(c,'customer',sensitive?'[Address input hidden]':text.replace(/(?:\+?\d[\d ().-]*){6,}|[\w.+-]+@[\w.-]+/g,'[hidden]'));
+    message(c,'customer',redact(text,sensitive));
     await converse(data,tms(unseal(c.secret)),text);
     await save(data);
     return c.messages.slice(index).filter(m=>m.who==='agent').map(m=>({text:m.text}));
@@ -199,8 +204,8 @@ export async function view(id: string, key: string, refresh = false) {
       awb: chat.awb,
       messages: chat.messages,
       proposal: chat.proposal,
-      stopped:chat.stopped, closed:chat.closed, reason:chat.reason,lang:chat.lang,change:chat.change,
-      optOut:chat.optOut?.state,
+      stopped:await blocked(chat), closed:chat.closed, reason:chat.reason,lang:chat.lang,change:chat.change,
+      optOut:chat.optOut?.state, reminderAt:chat.reminderAt,handoffAt:chat.handoffAt,owned:!!chat.owner,audit:chat.audit||[],
       dates: options(),
       operation: op && {
         state: op.state,
@@ -221,7 +226,7 @@ export async function view(id: string, key: string, refresh = false) {
 export type View = Awaited<ReturnType<typeof view>>;
 export async function opening(id: string) {
   const { chat } = await load(id);
-  return chat.stopped
+  return (await blocked(chat)) || chat.owner || chat.handoffAt
     ? []
     : [{ text: chat.messages.filter((m) => m.who === 'agent').at(-1)!.text }];
 }

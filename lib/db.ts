@@ -64,7 +64,7 @@ export function unseal(value: string) {
 
 async function open() {
   mkdirSync('.local', { recursive: true });
-  const directory = resolve('.local', process.env.NDR_TEST_RUN === '1' ? 'test-pg' : 'pg');
+  const directory = resolve(process.env.NDR_DATA_DIR || '.local', process.env.NDR_TEST_RUN === '1' ? 'test-pg' : 'pg');
   const pg = process.env.VITEST ? new PGlite() : new PGlite(directory);
   await pg.exec(`
     CREATE TABLE IF NOT EXISTS chats (
@@ -73,6 +73,7 @@ async function open() {
     -- Keep all original chats and use their already persisted NDR IDs.
     CREATE UNIQUE INDEX IF NOT EXISTS chats_by_event ON chats (tenant,(body->>'ndr'));
     ALTER TABLE chats DROP CONSTRAINT IF EXISTS chats_tenant_awb_key;
+    CREATE TABLE IF NOT EXISTS suppressed(contact text PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS inbox (
       tenant text NOT NULL, ndr_id text NOT NULL, awb text NOT NULL, reason text NOT NULL,
       attempted_at timestamptz NOT NULL, present boolean NOT NULL DEFAULT true,
@@ -142,6 +143,7 @@ export async function save({ chat, op }: RecordData, first = false) {
     await db()
   ).transaction(async (tx) => {
     await tx.execute(sql`UPDATE chats SET body=${JSON.stringify(chat)}::jsonb WHERE id=${chat.id}`);
+    if(chat.stopped && chat.contact)await tx.execute(sql`INSERT INTO suppressed VALUES(${chat.contact}) ON CONFLICT DO NOTHING`);
     if (!op) return;
     // A second INSERT cannot win, even if a duplicate confirmation bypassed the lock.
     if (first)

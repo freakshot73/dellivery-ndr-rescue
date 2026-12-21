@@ -54,7 +54,7 @@ export function confirmation(input:string){
   return /^(yes( correct| please| confirm| that's correct)?|confirmed|confirm( please)?|ok(ay)?|haan( sahi hai| theek hai| confirm( kar do| kardo)?| kar do)?|ha|han|sahi hai|theek hai|हाँ( सही है| कर दो)?|हां( सही है)?|जी हाँ|ஆம்( சரி)?|சரி)$/.test(t);
 }
 export function slotDecision(input:string,now=new Date()){
-  const normalized=input.toLowerCase().replace(/day after tomorrow|नालै|நாளை மறுநாள்|மறுநாள்|परसों|परसो/g,' parso ')
+  const normalized=input.toLowerCase().replace(/day after tomorrow|நாளை மறுநாள்|மறுநாள்|परसों|परसो/g,' parso ')
     .replace(/कल|நாளை/g,' kal ').replace(/आज|இன்று/g,' aaj ')
     .replace(/सुबह|காலை/g,' morning ').replace(/दोपहर|மதியம்/g,' afternoon ').replace(/शाम|மாலை/g,' evening ');
   return decide(normalized,undefined,now);

@@ -9,7 +9,7 @@ const state = globalThis as typeof globalThis & { ndrRuns?: Map<string, Progress
 const running = (state.ndrRuns ??= new Map<string, Progress>());
 // The configured tenant comes from the local sandbox provisioning response.
 // Grader keys never join a local inbox. Tests can also use isolated key namespaces.
-function tenantFor(key: string) {
+export function tenantFor(key: string) {
   return key === process.env.DEMO_TMS_KEY && process.env.DEMO_TENANT_ID
     ? 'tenant:' + process.env.DEMO_TENANT_ID
     : 'key:' + scope(key);

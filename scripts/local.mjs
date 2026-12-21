@@ -78,7 +78,7 @@ async function main() {
     );
     return;
   }
-  const tenant = await provision(mode==='outcomes'?'.local/outcomes.dpapi':mode==='live'?'.local/regression.dpapi':'.local/tenant.dpapi', () =>
+  const tenant = await provision(mode==='restart'?'.local/restart.dpapi':mode==='outcomes'?'.local/outcomes.dpapi':mode==='live'?'.local/regression.dpapi':'.local/tenant.dpapi', () =>
     create('/v1/sandbox/tenants', { name: 'Disposable rescue lab' }),
   );
   if (!tenant.api_key) throw new Error('Missing key');
@@ -116,6 +116,10 @@ async function main() {
     NDR_TEST_NEW_LOSS: outcomes?'1':'0',
     EVAL_ENABLED: live ? 'true' : process.env.EVAL_ENABLED || 'false',
   };
+  if(mode==='restart'){
+    const {run}=await import('./restart.mjs');
+    return run({...env,DEMO_AWB:(await seed()).awb,NDR_JOB_TEST:'1',NDR_TEST_RUN:'1',NDR_DATA_DIR:'.local/restart'});
+  }
   const args = live
     ? ['node_modules/@playwright/test/cli.js', 'test', ...(outcomes?['-c','playwright.outcomes.config.ts']:[])]
     : [
