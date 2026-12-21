@@ -1,0 +1,27 @@
+# Joseph’s walkthrough and repeatable checks
+
+Use synthetic examples only. These are preparation notes, not a record of anyone completing the interview.
+
+## Five-minute demo
+
+1. Open the home page in a private window. Pick **Customer unreachable** and **Hinglish**. Click **Start demo chat**. Try “Haan, kal shaam aa jaana”. If tomorrow is Sunday choose “parso shaam”. Read the exact proposed date. The initial haan must not commit anything.
+2. Open the ops timeline. Check the saved transcript and the independent shipment timeline. Return via Chat, then type “Haan, confirm kar do”. Repeat it. Verify one new REATTEMPT_SCHEDULED entry and the same next slot. Explain that the write receipt and independent evidence are separate.
+3. Start a new cash-unavailable case in Tamil. Enter “ஆன்லைனில் செலுத்தலாமா?” and then “ஆம், சரி”. Show PAYMENT_LINK_SENT and PREPAID_PENDING. No money was collected by this app.
+4. Try an address case in English. Use “42 Test Lane, near Demo Clock, pincode 12345”. The five-digit PIN must be rejected. Send “42 Test Lane, near Demo Clock, same PIN” to reuse the synthetic shipment's PIN. Only a serviceable PIN can proceed. Reply “Yes, correct”. Verify ADDRESS_UPDATED. The desk sees a masked transcript.
+5. Try a refused shipment in English. Send “I never ordered this. Cancel it.” Check the return question before “Yes, correct”. Verify RTO_CONFIRMED. For a separate later-delivery example choose Hindi, click a valid date, add “सुबह”, then send “हाँ, सही है”.
+6. On a fresh case open Ops in another window. Join the desk and take over. Send a slot from the customer page. The assistant stays silent. Send “I am checking the delivery details.” from the desk and wait up to four seconds. Release ownership. Test STOP on a disposable case and confirm the session closes and the TMS shows opt-out.
+
+The sample creator has a ten-second cooldown. The sandbox quota can delay reads, especially during a sync. The full restart test shortens the reminder interval to four seconds without changing normal operation.
+
+## Explain the code in plain language
+
+- **How does it start?** The server reads all the open pages and saves one row per source event. A separate worker opens fresh local chats. The browser can close without stopping either job.
+- **What does AI decide?** A small local classifier can recognize a need for clarification from a restricted vocabulary. Language templates, validation, customer confirmation and shipment state control actual actions. No external model sees customer data.
+- **Why save before calling the courier?** A network timeout cannot tell us whether the courier accepted the action. Save the instruction and key, send once, and ask the shipment what actually changed. If uncertain, show pending and stop sending. That can delay a genuine booking, but avoids duplicate courier instructions.
+- **What broke in testing?** Retaining historical chats changed the ordering of two failures on one AWB. A test expected the first row to be the current case. The fix was to verify both NDR IDs and their own conversations, preserving history. A repeat restart test also failed to open a fresh AWB. Comparing contact fingerprints showed that three sandbox examples shared the already opted-out phone. The test now creates a separate disposable tenant for each STOP suite, and the app continues suppressing the old contact. Another integration lesson was that a prepaid switch still has shipment status NDR. Check payment mode and the specific event instead.
+- **What if a wrong booking is reported?** Stop automated follow-ups, take ownership, compare the confirmed date and IST slot with the exact TMS entry, and check whether there is more than one event. Do not issue a compensating booking blindly. Escalate correction to the courier desk. Tell the customer what is known. Save a sanitized regression case and monitor for the same failure.
+- **What would week one measure?** Time to first contact, no replies, failed PIN checks, opt-out compliance, duplicate outcomes, manual review rates and actual delivery scans by language, reason and brand. A booked slot is a proxy, not a delivered parcel.
+
+## One change to own
+
+Teach the slot parser the word “savera”. Update both token recognition and the morning mapping in `lib/policy.ts`. Add a test with a fixed Friday clock for “kal savera”, then run `npm.cmd test`. Explain why a slot match alone never reaches the TMS write. Record only edits and tests you actually performed in the README.

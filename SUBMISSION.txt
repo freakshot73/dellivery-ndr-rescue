@@ -1,0 +1,3 @@
+Dellivery NDR Rescue helps customers fix failed deliveries in English, Hindi, Hinglish and Tamil, with a live ops inbox and human takeover.
+One TypeScript app polls the TMS, confirms changes and checks the shipment timeline so a lost response cannot trigger a blind retry.
+Next I’d compare actual deliveries and RTO costs by brand, expand language tests and validate throughput under peak load.

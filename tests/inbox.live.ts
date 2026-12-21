@@ -86,7 +86,11 @@ test('Two private sessions: exclusive takeover, live operator reply, release and
     await box.fill('kal shaam');
     await customer.getByRole('button', { name: 'Send' }).click();
     await expect(box).toHaveValue('');
-    await expect(customer.locator('aside')).toContainText('No write');
+    await expect(customer.locator('aside')).toContainText('Operator active');
+    const id = new URL(detail).searchParams.get('id');
+    const saved = await (await customer.request.get('/api/chat?id=' + id)).json();
+    expect(saved.operation === undefined && saved.proposal === undefined).toBe(true);
+    expect(saved.messages.at(-1).who).toBe('customer');
     await expect(customer.locator('aside')).toContainText('assistant paused');
     const field = page.getByLabel('Operator message');
     await field.fill('I can offer a discount');

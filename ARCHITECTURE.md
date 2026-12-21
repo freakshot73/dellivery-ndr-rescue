@@ -1,54 +1,69 @@
-# Dellivery NDR Rescue
+# Architecture
 
-## Open events and the ops inbox
-
-```text
-Node startup timer ───────┐
-CLI or UI → /api/inbox/poll ─→ poll → GET /v1/ndr → publish complete snapshot
-                                                            ↓
-Ops inbox ← GET /api/inbox ← inbox rows joined to chats and operations
-Open chat → POST /api/inbox → openEvent → start → shared conversation engine
-```
-
-The server's optional timer lives in `instrumentation.ts`. The timer, local CLI and manual button share one poll function and one in-process guard per tenant. The CLI calls the loopback server to avoid concurrent PGlite writers. The guard is released on completion or failure. A server crash drops only in-flight progress. The previous committed snapshot survives.
-
-A scan starts at `GET /v1/ndr?status=open&page=1&per_page=50`. The paginated response omits row status in the observed sandbox. The filter supplies that scope. Zod discards customer, address and item fields. Follow the actual `next_page` until null. Repeated page numbers, wrong page numbers, an incomplete total or inconsistent AWBs for one ID abort the scan. Stage minimal rows in memory. On success, one transaction retires the prior open set, inserts unseen events and marks the current IDs present. This keeps deduplication history when a row disappears and returns. No closure or rescue is inferred. The snapshot assumes source event metadata is immutable. A changing offset-paginated feed can shift between requests, so the next run always starts at page one.
-
-The key for queue membership is the provisioned tenant ID plus `ndr_id`. Local credentials scope chat access by key fingerprint. A unique expression index on tenant fingerprint and the saved NDR ID replaces the old unique AWB constraint without replacing earlier transcripts. Key rotation and multiple app processes are outside this local setup. Before opening a case and again before a confirmed write, the engine checks that the AWB still has the expected open NDR. The polling path makes GETs only. It cannot create a chat, turn, booking or external customer message.
-
-## Confirmed booking
+One Next.js and TypeScript server owns one persistent PGlite database. The Windows launcher handles local setup. The production launcher is independent of Windows. Use one Node process and one durable volume.
 
 ```text
-Browser / and /ops  →  /api/chat             ┐
-                                             ├→ lib/engine.ts → lib/policy.ts
-Grader               →  /api/eval/...        ┘       │
-                                             ┌───────┴─────────┐
-                                       lib/db.ts          lib/tms.ts
-                                       PostgreSQL        hosted sandbox
+                       Node instrumentation
+                  feed timer | reminder timer
+                             v
+Hosted NDR feed → inbox → local chat ← browser / evaluator
+                    |         |
+                    |   conversation engine ← desk ownership
+                    |         |
+                    |   rules and confirmation
+                    |         |
+                    |   durable operation → hosted TMS
+                    |         |                |
+                    +---- ops timeline ← independent GET
 ```
 
-## Follow a single message
+## Three entry points
 
-1. `start` uses `GET /v1/ndr?awb=...` to find exactly one open customer-unreachable NDR. It checks `GET /v1/shipments/{awb}` for eligibility. The page displays the saved opening. The grader supplies its own key.
-2. `decide` in the policy module recognizes a day and slot. It calculates IST calendar days, permits today through day three and rejects Sundays. A correction replaces the pending selection. An ambiguous message clears it. A standalone affirmative requires a current proposal. STOP suppresses local replies.
-3. `turn` serializes turns per conversation. It reads a fresh shipment before writing, validates the date again and saves the confirmation, immutable request, fresh operation key and timeline baseline in one transaction. A unique operation per chat prevents two writers winning the insert.
-4. Only the code path after that insert calls `POST /v1/shipments/{awb}/reattempt`, carrying the saved Idempotency-Key, date, slot and note. A separate random note reference links the operation to the event without revealing the key. Neither API callers nor message text determine the TMS URL.
-5. `reconcile` reads the shipment up to three times. The observed sandbox contract provides a scheduled status, a next_attempt with date and slot, and timeline entries with at, event and detail. `matches` requires the expected status, exact next slot and a single new REATTEMPT_SCHEDULED entry whose detail matches the date, slot and unique note. HTTP success alone is insufficient.
-6. On missing evidence, leave the operation pending. An ops refresh or a repeated confirmation reads again without replay. This includes crashes between the database commit and network send. The cost is that an unsent operation might require manual review. The app does not infer non-commit from a missing event.
-7. Ops loads the durable transcript, write receipt and a fresh sanitized projection of the shipment. “Verified” records what the app observed at verification time. The independent read shows the current TMS state. A scheduled re-attempt is not proof of successful delivery.
+- `app/api/chat` accepts a sandbox AWB or an existing local conversation. `app/api/samples` creates an explicitly selected synthetic example. Its test-case POST has no automatic retries.
+- `app/api/eval/conversations` uses the supplied key exclusively. It returns an opaque conversation ID and text messages. Its child route waits for the write and bounded reconciliation. Both are flag-gated. The demo inbox is scoped to the configured demo tenant.
+- `app/api/inbox` exposes the minimal event projection plus workflow status. Opening a case revalidates the current event through the same engine. `app/api/desk` uses an HttpOnly, signed, same-site session and matching request origin. Public-origin mode requires a desk passcode. Local mode has a demo join button.
 
-## Data model and limits
+## Stored state
 
-| Store | Key | Contents |
-| --- | --- | --- |
-| chats | UUID, unique tenant fingerprint and NDR ID | NDR ID, encrypted credential, turns with timestamps, proposal, local stop flag |
-| operations | Chat ID primary key, unique token | Stable idempotency key, request body, event baseline, receipt and verification state |
-| inbox | Tenant and source NDR ID | AWB, reason, attempted time, open-snapshot membership |
-| feed_runs | Tenant | Last completed sync and sanitized error |
-| budgets | Key fingerprint | Request timestamps and shared pause deadline |
+| Table | Identity and invariant |
+| --- | --- |
+| inbox | Tenant ID and source ndr_id. AWB, reason, attempted time and membership of last complete snapshot. |
+| feed_runs | Last successful scan and sanitized failure per tenant. |
+| chats | UUID, unique key fingerprint and NDR ID. Encrypted TMS credential, language, reason, masked turns, proposal, encrypted address draft, contact fingerprint, opt-out operation, reminder, handoff, owner and audit history. |
+| operations | One primary resolution per chat. Unique operation token, pre-write event baseline, fixed payload, receipt, state and verification time. Non-slot payloads are encrypted. STOP uses its own persisted token so it still works after resolution. |
+| budgets | Rolling timestamps and Retry-After deadline per key fingerprint. |
+| suppressed | Keyed contact fingerprints. Use the phone when available, otherwise AWB. |
 
-Drizzle runs parameterized SQL against disk-backed PGlite. Tables and indexes are initialized on first use. A single process owns each database and the local lock and rate-limit state. Separate databases hold demo and live-test data. Use a shared PostgreSQL service and distributed request budget before scaling.
+A new failure on the same AWB can start a new conversation. A unique expression index replaced the earlier AWB constraint while preserving existing transcripts. Secrets use AES-GCM with a server-only key. Keep this key stable across restarts. A key rotation requires migration.
 
-The [official hosted sandbox](https://d2fx6o52qv8n2b.cloudfront.net/) is the only remote TMS. The app reserves up to 30 requests per minute per key over a rolling minute. The budget survives restart. Feed requests wait once 25 slots are in use, leaving up to five for interactive requests. GETs use up to four attempts with exponential backoff and jitter. A 429 pauses that key according to Retry-After. The test observer and the independent test reader are separate from this limiter. The single-AWB path rejects ambiguous, paginated matches.
+## Polling and timing
 
-The API docs describe keyed writes but do not specify retention or replay responses. The observed timeline detail format could change. A changed format keeps the operation pending. Keeping the original payload and key supports investigation without automatic replay.
+`lib/inbox.ts` follows the actual next_page until null. Zod drops customer details from the list. It stages the minimal rows in memory, checks for loops, invalid page numbers and incomplete totals, then publishes a full snapshot atomically. Older IDs stay available for deduplication. A disappearance alone does not establish delivery. Offset pagination can shift while reading. Retry a failed scan from page one.
+
+One in-process guard covers CLI, timer and button. The one-shot CLI authenticates to the running server, avoiding concurrent database processes. `lib/budget.ts` serializes reservations. All app requests share 30 requests per rolling minute per key. Polling waits at 25. A 429 pauses that key. GETs allow four attempts with jittered backoff. Each network attempt has a ten-second timeout. Browser refresh reads local data. Ops timeline refresh also reads the shipment.
+
+Intake alone never creates a chat or writes back. With automatic polling on, a separate worker checks each minute for up to five still-uncontacted failures from the last 30 minutes. It rereads eligibility before starting local chats. Old backlog is manual. The server checks unanswered chats every 30 seconds. One reminder is due 30 minutes after opening and handoff 30 minutes later. These intervals are configurable in source, chosen for this pilot. Each transition uses a lock, reread and committed state. No external messages leave the app.
+
+## From text to a write
+
+1. `lib/dialogue.ts` selects a reason-specific opener in the preferred language and recognizes language changes. Deterministic patterns collect a slot, return, payment switch or address. Corrections replace the proposal. The current city is retained. The PIN must have six digits and pass the hosted serviceability check both before a proposal and before a write.
+2. `lib/safety.ts` filters transcript inputs and blocks prohibited operator text. A tiny local multinomial naive Bayes classifier receives only allowlisted tokens after masking. It can select a slot clarification. Low confidence falls back to the reason prompt. It has no network access or action authority. No external model, API key, raw prompt log or paid service is required. Rules cover a limited vocabulary and cannot certify arbitrary free text as anonymous.
+3. An explicit separate confirmation is required. The engine rechecks NDR identity and shipment state. Dates are today through day three in IST, excluding Sundays. STOP takes precedence even during takeover. It commits local suppression and one acknowledgment, then attempts the opt-out. An outage cannot re-enable chat.
+4. Save the immutable payload and stable key before POST. Concurrent confirmations serialize. Never replay an uncertain write. On a missing receipt, 5xx or normal success, read up to three times. Require a single new matching timeline entry plus the evidence below. Duplicate turns and ops refresh can reconcile without another POST.
+5. An unverified operation remains visible for review, including a crash between commit and send. This favors avoiding duplicate courier work over automatic recovery of unsent operations. The sandbox does not document how long keyed deduplication lasts.
+
+| Action | Independent evidence from the hosted sandbox |
+| --- | --- |
+| reattempt | REATTEMPT_SCHEDULED status and event, exact next date and slot, echoed unique note |
+| address | ADDRESS_UPDATED plus matching line1, landmark, city and PIN |
+| payment-mode | PAYMENT_LINK_SENT plus PREPAID_PENDING. Funds have not been verified. |
+| rto | RTO_CONFIRMED status and event with echoed unique reason |
+| opt-out | CUSTOMER_OPTED_OUT and opted_out true |
+
+## Ops and limits
+
+A 15-minute lease identifies one operator session. Replies renew it. A lapsed owner keeps the bot paused until someone claims or releases. Takeover clears the outstanding proposal. Customer messages are saved while the bot is paused. STOP and closed conversations block replies. Operators have no direct TMS-write button.
+
+Metrics include all saved demo conversations, regardless of filters. Contacted means a local opener exists. Resolved means a verified primary operation, including confirmed RTO. Rescued percentage divides verified non-return interventions by contacted cases. The median uses opener-to-verification durations for resolved cases. A stopped contact alone is not counted as resolved.
+
+This is a single-process synthetic demonstration. Multiple replicas would require shared PostgreSQL, a distributed lease, coordinated quotas and a scheduler with durable job ownership. Do not put real customers or real payment links in this build.
