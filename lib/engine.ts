@@ -316,12 +316,32 @@ async function converse(data: RecordData, api: Client, t: string) {
   reply(hint === 'slot' ? say(l, 'slot') : opener(l, c.reason || 'CUSTOMER_NOT_REACHABLE'));
 }
 
-export async function turn(id: string, text: string, demoKey?: string) {
+export async function turn(id: string, text: string, demoKey?: string, requestId?: string) {
   return exclusive(id, async () => {
     const data = await load(id);
     const c = data.chat;
     authorize(c, demoKey);
     if (await blocked(c)) return [];
+    // Browser retries can cross a desk release or a restart. Never reinterpret
+    // an old customer action in a new ownership or confirmation state.
+    if (requestId && !stopRequested(text)) {
+      if (c.browserTurns?.includes(requestId)) return [];
+      c.browserTurns = [...(c.browserTurns || []), requestId].slice(-64);
+      const last = c.messages.at(-1);
+      const choice = slotDecision(text);
+      const sameProposal =
+        c.proposal &&
+        choice.kind === 'propose' &&
+        choice.choice.date === c.proposal.date &&
+        choice.choice.slot === c.proposal.slot &&
+        last?.who === 'agent' &&
+        c.messages.at(-2)?.text === text;
+      const waiting = (c.owner || c.handoffAt) && last?.who === 'customer' && last.text === text;
+      if (sameProposal || waiting) {
+        await save(data);
+        return [];
+      }
+    }
     const index = c.messages.length;
     const sensitive = c.reason === 'ADDRESS_ISSUE' && !confirmation(text) && !stopRequested(text);
     message(c, 'customer', redact(text, sensitive));
@@ -356,6 +376,7 @@ export async function view(id: string, key: string, refresh = false) {
       reminderAt: chat.reminderAt,
       handoffAt: chat.handoffAt,
       owned: !!chat.owner,
+      expired: !!chat.owner && Date.parse(chat.lease || '') <= Date.now(),
       audit: chat.audit || [],
       operations: [data.op, chat.optOut].flatMap((o) =>
         o ? [{ started: o.started, verifiedAt: o.verifiedAt, action: o.kind || 'reattempt' }] : [],

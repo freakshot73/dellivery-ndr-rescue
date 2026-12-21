@@ -74,6 +74,8 @@ export async function deskAction(
       }
       if (!text || !safeHumanText(text))
         throw new SafeError('Remove contact details, promises or sensitive information.');
+      const last = c.messages.at(-1);
+      if (last?.who === 'ops' && last.text === text) return;
       c.messages.push({ who: 'ops', text, at: new Date().toISOString() });
     }
     c.lease = new Date(Date.now() + 15 * 60000).toISOString();

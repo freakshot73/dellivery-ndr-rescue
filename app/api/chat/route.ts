@@ -7,10 +7,13 @@ export function POST(req: Request) {
     if (!req.headers.get('content-type')?.startsWith('application/json')) throw new Error();
     const key = demo();
     const body = z
-      .union([z.object({ awb }).strict(), z.object({ id, text }).strict()])
+      .union([
+        z.object({ awb }).strict(),
+        z.object({ id, text, requestId: id.optional() }).strict(),
+      ])
       .parse(await req.json());
     if ('awb' in body) return view(await start(body.awb, key), key);
-    await turn(body.id, body.text, key);
+    await turn(body.id, body.text, key, body.requestId);
     return view(body.id, key);
   });
 }

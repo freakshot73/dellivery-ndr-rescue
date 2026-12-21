@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { dayInIndia, validDate } from '../lib/policy';
 test('Ops inbox navigation, filters, reason filtering and saved chat', async ({ page }) => {
   await page.goto('/');
   const awb = await page.getByLabel('Shipment AWB').inputValue();
@@ -61,8 +62,29 @@ test('Two private sessions: exclusive takeover, live operator reply, release and
   baseURL,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open chat' }).click();
+  // Never take over the prefilled shipment. It belongs to the person running the demo.
+  await page.getByRole('button', { name: 'Start demo chat →' }).click();
+  const assistant = page.locator('.bar');
+  await expect(assistant).toContainText('Delivery assistant active');
+  const day = dayInIndia(1);
+  const choice = validDate(day) ? day : dayInIndia(2);
+  const words = validDate(day) ? 'kal shaam' : 'parso shaam';
+  const input = page.getByLabel('Message', { exact: true });
+  async function propose() {
+    await input.fill(words);
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(input).toHaveValue('');
+    await expect(page.locator('.thread .agent').last()).toContainText(
+      choice + ' · shaam (evening)',
+    );
+    await expect(page.locator('.thread .agent').last()).toContainText('confirm');
+  }
+  await propose();
+  await propose();
+  await expect(page.locator('.thread article')).toHaveCount(3);
   await page.getByText('Open ops timeline →').click();
+  await expect(page.locator('aside')).toContainText('No re-attempt slot');
+  await expect(page.locator('.event').filter({ hasText: 'REATTEMPT_SCHEDULED' })).toHaveCount(0);
   const detail = page.url();
   const second = await browser.newContext({ baseURL });
   const other = await second.newPage();
@@ -83,11 +105,16 @@ test('Two private sessions: exclusive takeover, live operator reply, release and
     await expect(other.getByText('Owned by another operator')).toBeVisible();
     await customer.goto(detail.replace('/ops?', '/?'));
     const box = customer.getByLabel('Message', { exact: true });
+    await expect(customer.locator('.bar')).toContainText('Human operator · assistant paused');
+    const sent = customer.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().endsWith('/api/chat'),
+    );
     await box.fill('kal shaam');
     await customer.getByRole('button', { name: 'Send' }).click();
     await expect(box).toHaveValue('');
     await expect(customer.locator('aside')).toContainText('Operator active');
     const id = new URL(detail).searchParams.get('id');
+    const retry = (await sent).postDataJSON();
     const saved = await (await customer.request.get('/api/chat?id=' + id)).json();
     expect(saved.operation === undefined && saved.proposal === undefined).toBe(true);
     expect(saved.messages.at(-1).who).toBe('customer');
@@ -99,8 +126,33 @@ test('Two private sessions: exclusive takeover, live operator reply, release and
     await field.fill('I am checking the delivery details.');
     await page.getByRole('button', { name: 'Send as operator' }).click();
     await expect(customer.locator('.thread .ops').last()).toContainText('checking the delivery');
-  } finally {
+    await field.fill('I am checking the delivery details.');
+    await page.getByRole('button', { name: 'Send as operator' }).click();
+    await expect(field).toHaveValue('');
     await page.getByRole('button', { name: 'Release to assistant' }).click();
+    await expect(customer.locator('.bar')).toContainText('Delivery assistant active');
+    const replay = await (await customer.request.post('/api/chat', { data: retry })).json();
+    expect(replay.messages.length).toBe(saved.messages.length + 1);
+    expect(replay.messages.at(-1).who).toBe('ops');
+    expect(!replay.operation && !replay.proposal).toBe(true);
+    await customer.reload();
+    await box.fill(words);
+    await customer.getByRole('button', { name: 'Send' }).click();
+    await expect(box).toHaveValue('');
+    await expect(customer.locator('.thread .agent').last()).toContainText(
+      choice + ' · shaam (evening)',
+    );
+    await expect(customer.locator('.thread .ops')).toHaveCount(1);
+    const after = await (await customer.request.get('/api/chat?id=' + id + '&ops=1')).json();
+    expect(after.proposal).toEqual({ date: choice, slot: 'evening' });
+    expect(
+      !after.operation &&
+        after.remote.next === null &&
+        !after.remote.timeline.some((e: { event: string }) => e.event === 'REATTEMPT_SCHEDULED'),
+    ).toBe(true);
+  } finally {
+    const release = page.getByRole('button', { name: 'Release to assistant' });
+    if (await release.isVisible()) await release.click();
     await expect(page.getByRole('button', { name: 'Take over' })).toBeVisible();
     await second.close();
   }

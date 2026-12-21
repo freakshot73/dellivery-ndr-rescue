@@ -31,6 +31,8 @@ export default function Desk({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  const pending = useRef<{ id: string; text: string; requestId: string } | null>(null);
+  const sending = useRef(false);
 
   async function request(body?: object, target?: string) {
     setBusy(true);
@@ -49,6 +51,7 @@ export default function Desk({
       const data = await r.json();
       if (!r.ok) throw new Error(data.error);
       setChat(data);
+      pending.current = null;
       setText('');
       if (!target) history.replaceState(null, '', (ops ? '/ops' : '/') + '?id=' + data.id);
       if (ops && !target) await request(undefined, data.id);
@@ -64,7 +67,7 @@ export default function Desk({
   }, [id]);
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [chat]);
+  }, [chat?.messages.length, chat?.id]);
   async function refreshLocal() {
     if (!chat?.id) return;
     try {
@@ -87,8 +90,23 @@ export default function Desk({
   }, [chat?.id]);
   function send(e: FormEvent) {
     e.preventDefault();
-    if (!busy) void request(chat ? { id: chat.id, text } : { awb });
+    if (busy || sending.current) return;
+    sending.current = true;
+    if (chat && (pending.current?.id !== chat.id || pending.current.text !== text))
+      pending.current = { id: chat.id, text, requestId: crypto.randomUUID() };
+    void request(chat ? pending.current! : { awb }).finally(() => {
+      sending.current = false;
+    });
   }
+  const paused = chat?.owned || chat?.handoffAt;
+  const owner =
+    chat?.stopped || chat?.closed
+      ? 'Messaging closed'
+      : chat?.owned && !chat.expired
+        ? 'Human operator · assistant paused'
+        : paused
+          ? 'Waiting for the delivery desk · assistant paused'
+          : 'Delivery assistant active';
   const op = chat?.operation;
   const remote = chat?.remote;
   const status = chat?.closed
@@ -96,7 +114,9 @@ export default function Desk({
     : chat?.stopped
       ? 'Stopped'
       : chat?.owned
-        ? 'Operator active'
+        ? chat.expired
+          ? 'Needs operator'
+          : 'Operator active'
         : chat?.handoffAt
           ? 'Needs operator'
           : op?.state === 'verified'
@@ -146,7 +166,9 @@ export default function Desk({
                   {busy ? 'Checking shipment…' : ops ? 'View shipment' : 'Open chat'}
                 </button>
               </form>
-              <small>Use a fresh test case for each booking.</small>
+              <small>
+                Open chat resumes saved history. Use Start demo chat for a fresh conversation.
+              </small>
             </section>
             <Samples />
           </div>
@@ -167,13 +189,13 @@ export default function Desk({
                   <div className="bar">
                     <b>D</b>
                     <div>
-                      Dellivery <small>{ops ? 'Saved transcript' : 'Delivery assistant'}</small>
+                      Dellivery <small role="status">{owner}</small>
                     </div>
                   </div>
                   <div className="thread" aria-live="polite" ref={box}>
                     {chat.messages.map((m, i) => (
                       <article key={i} className={m.who}>
-                        {m.who === 'ops' && <b>Delivery desk · </b>}
+                        {m.who === 'ops' && <b>Human operator · </b>}
                         {m.text}
                         <time>{time(m.at)} IST</time>
                       </article>
@@ -184,7 +206,8 @@ export default function Desk({
                     <form className="composer" onSubmit={send}>
                       <input
                         aria-label="Message"
-                        placeholder="Type a message"
+                        placeholder={paused ? 'Message the delivery desk' : 'Message the assistant'}
+                        disabled={busy}
                         value={text}
                         onChange={(e) => setText(e.target.value)}
                         maxLength={500}
@@ -210,7 +233,9 @@ export default function Desk({
                           ? 'Confirm ' + chat.change
                           : chat.stopped
                             ? 'Messages paused'
-                            : 'Choose a date and slot in chat.')}
+                            : paused
+                              ? 'Your messages go to the desk. No automatic booking.'
+                              : 'Choose a date and slot in chat.')}
                   </p>
                   {ops && op && (
                     <>
@@ -219,7 +244,7 @@ export default function Desk({
                       {op.verifiedAt && <small>Verified · {time(op.verifiedAt)}</small>}
                     </>
                   )}
-                  {chat.owned && <small>Desk operator active · assistant paused</small>}
+                  {chat.owned && <small>{owner}</small>}
                   {chat.handoffAt && !chat.owned && <small>Waiting for desk</small>}
                   {chat.stopped && <small>Messages stopped · {chat.optOut || 'suppressed'}</small>}
                   {!ops &&

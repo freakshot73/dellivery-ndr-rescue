@@ -16,6 +16,7 @@ export type Chat = {
   tenant: string;
   secret: string;
   messages: Message[];
+  browserTurns?: string[];
   proposal?: Choice;
   stopped?: boolean;
   reason?: string;

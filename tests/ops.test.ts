@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { insert, load, save } from '../lib/db';
+import { insert, load, save, seal } from '../lib/db';
+import { turn } from '../lib/engine';
 import { scope } from '../lib/tms';
 import { deskAction } from '../lib/ops';
 import { metrics } from '../lib/inbox';
@@ -30,6 +31,49 @@ test('owner, key and lease are checked by the server. STOP always wins', async (
   await expect(deskAction(id, key, 'second', 'reply', 'Hi')).rejects.toThrow();
   vi.unstubAllEnvs();
 }, 20000);
+test('a retry from takeover cannot become a booking request after release', async () => {
+  vi.stubEnv('APP_SECRET', randomBytes(32).toString('hex'));
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-21T11:17:13Z'));
+  const key = 'sandbox-desk';
+  try {
+    const id = await insert({
+      id: randomUUID(),
+      tenant: scope(key),
+      awb: 'demo',
+      ndr: 'retry',
+      secret: seal(key),
+      messages: [],
+    });
+    const original = randomUUID();
+    await deskAction(id, key, 'tester', 'take');
+    await turn(id, 'kal shaam', key, original);
+    await turn(id, 'kal shaam', key, randomUUID());
+    await deskAction(id, key, 'tester', 'reply', 'Checking this.');
+    await deskAction(id, key, 'tester', 'reply', 'Checking this.');
+    await deskAction(id, key, 'tester', 'release');
+    await turn(id, 'kal shaam', key, original);
+    const paused = await load(id);
+    expect(paused.chat.messages.map((m) => m.who)).toEqual(['customer', 'ops']);
+    expect(paused.chat.proposal).toBeUndefined();
+    await Promise.all([
+      turn(id, 'kal shaam', key, randomUUID()),
+      turn(id, 'kal shaam', key, randomUUID()),
+    ]);
+    const resumed = await load(id);
+    expect(resumed.chat.messages.map((m) => m.who)).toEqual([
+      'customer',
+      'ops',
+      'customer',
+      'agent',
+    ]);
+    expect(resumed.chat.proposal).toEqual({ date: '2026-12-22', slot: 'evening' });
+    expect(resumed.op).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  }
+});
 test('metric denominator and median exclude pending and RTO from rescues', () => {
   const base = {
     ndr_id: 'test',
