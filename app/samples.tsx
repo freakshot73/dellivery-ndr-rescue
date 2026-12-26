@@ -1,4 +1,5 @@
 'use client';
+import { whileActive } from './activity';
 import { names, regional } from '../lib/regional';
 import type { DemoOptions } from '../lib/inbox';
 import { useEffect, useRef, useState } from 'react';
@@ -24,7 +25,6 @@ export function Samples() {
   const label = cases.find(([code]) => code === reason)![1];
   useEffect(() => {
     let active = true;
-    let timer: ReturnType<typeof setTimeout>;
     async function load() {
       try {
         const r = await fetch('/api/inbox?demo=1', { cache: 'no-store' });
@@ -37,12 +37,12 @@ export function Samples() {
       } catch {
         if (active) setUnavailable(true);
       }
-      if (active) timer = setTimeout(load, 15000);
     }
     void load();
+    const stop = whileActive(load, 15000);
     return () => {
       active = false;
-      clearTimeout(timer);
+      stop();
     };
   }, []);
   async function launch(mode: 'open' | 'create') {

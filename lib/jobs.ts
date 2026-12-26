@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { db, exclusive, load, save, type Chat } from './db';
+import { timeLeft } from './budget';
+import { external, db, exclusive, load, save, type Chat } from './db';
 import { blocked } from './safety';
 import { opener, say, reasons } from './dialogue';
 import { start } from './engine';
@@ -11,16 +12,20 @@ export function audit(c: Chat, event: string, at = new Date().toISOString()) {
 }
 // Re-read each row under the same lock used by the chat route. A completed
 // transition and its message live in a single durable transaction.
-export async function reminders(time = Date.now(), delay = 30 * 60000) {
+export async function reminders(time = Date.now(), delay = 30 * 60000, key?: string) {
   const result = await (
     await db()
   ).execute<{ id: string }>(sql`
     SELECT c.id FROM chats c LEFT JOIN operations o ON o.chat_id=c.id
     WHERE o.chat_id IS NULL AND NOT (c.body ?| array['stopped','closed','owner','handoffAt'])
-    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(c.body->'messages') AS m WHERE m->>'who'='customer')`);
+    AND coalesce(c.body->>'reminderAt',c.body->'messages'->0->>'at')::timestamptz <= ${new Date(time - delay).toISOString()}::timestamptz
+    AND NOT EXISTS (SELECT 1 FROM suppressed s WHERE s.contact=c.body->>'contact')
+    ${key ? sql`AND c.tenant=${scope(key)}` : sql``}
+    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(c.body->'messages') AS m WHERE m->>'who'='customer') ORDER BY c.id ${key ? sql`LIMIT 50` : sql``}`);
   let sent = 0,
     handed = 0;
-  for (const { id } of result.rows)
+  for (const { id } of result.rows) {
+    if (timeLeft() < 20000) break;
     await exclusive(id, async () => {
       const data = await load(id),
         c = data.chat;
@@ -53,6 +58,7 @@ export async function reminders(time = Date.now(), delay = 30 * 60000) {
       }
       await save(data);
     });
+  }
   return { sent, handed };
 }
 
@@ -65,13 +71,14 @@ export async function outreach(key: string) {
     SELECT i.awb,i.ndr_id,i.reason FROM inbox i LEFT JOIN chats c
       ON c.tenant=${scope(key)} AND c.body->>'ndr'=i.ndr_id
     WHERE i.tenant=${tenantFor(key)} AND i.present AND c.id IS NULL
-    AND i.attempted_at BETWEEN now()-interval '30 minutes' AND now()
+    AND ${external() ? sql`i.outreach_due AND i.attempted_at<=now()` : sql`i.attempted_at BETWEEN now()-interval '30 minutes' AND now()`}
     AND i.reason IN (${sql.join(
       reasons.map((reason) => sql`${reason}`),
       sql`, `,
     )})
-    ORDER BY i.outreach_checked_at ASC NULLS FIRST, i.attempted_at, i.ndr_id LIMIT 5`);
+    ORDER BY i.outreach_checked_at ASC NULLS FIRST, i.attempted_at, i.ndr_id LIMIT ${external() ? 10 : 5}`);
   for (const r of rows.rows) {
+    if (timeLeft() < 25000) break;
     // Let untried events go first. Persist the rotation across feed replay and restart.
     await (
       await db()

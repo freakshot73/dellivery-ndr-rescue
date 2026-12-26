@@ -13,6 +13,14 @@ Use synthetic examples only. These are preparation notes, not a record of anyone
 
 The optional Advanced fresh-case creator has a ten-second cooldown and can fail while the organizer sandbox is unavailable; use the existing-case route instead. The sandbox quota can delay reads, especially during a sync. The full restart test shortens the reminder interval to four seconds without changing normal operation.
 
+## Verify the Vercel candidate
+
+Open an existing **Address correction** case. Enter a public six-digit PIN in **Check coverage**. Compare the result to the independent timeline. The check alone cannot create a proposal or an operation. An unavailable check leaves coverage unknown. Do not promise a serviceable PIN. The sandbox marked three valid city PINs unserviceable in the release check.
+
+Join the desk on a verified or pending timeline and select **Download masked audit**. Explain why a timestamp and speaker role are present but the message text and shipment number are absent. A confirmed case may still be pending. Only matching independent TMS evidence changes the export to verified.
+
+Trace `npm run test:postgres` in `scripts/postgres-check.mjs`. Find the two simultaneous confirmations and the check of the transport send count. Then find the delayed case. Before the simulated restart its receipt was lost. After the restart the timeline became visible. Explain why reading that event was safe while sending a second booking would risk duplication. Contrast a due reminder with the later sweep that actually delivers it.
+
 ## Two-minute queue and language check
 
 1. Open **Ops inbox → Rescue Priority Queue**. Choose **Check TMS**. If empty, explain that there are no matching pending operations. On a pending case read the independent timeline and stop there. Never press confirm again to force a success.

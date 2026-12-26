@@ -1,12 +1,17 @@
 import { demo, handle } from '../../../lib/http';
 import { reasons } from '../../../lib/dialogue';
 import { sameSite } from '../../../lib/ops';
-import { demoOptions, inbox, openEvent } from '../../../lib/inbox';
+import { demoOptions, inboxVersion, inbox, openEvent } from '../../../lib/inbox';
 import { z } from 'zod';
 
 export function GET(req: Request) {
   if (new URL(req.url).searchParams.get('demo') === '1') return handle(() => demoOptions(demo()));
-  return handle(() => inbox(demo()));
+  return handle(async () => {
+    const key = demo(),
+      version = await inboxVersion(key);
+    if (version && req.headers.get('x-inbox-version') === version) return { unchanged: true };
+    return { ...(await inbox(key)), version };
+  });
 }
 export function POST(req: Request) {
   return handle(async () => {

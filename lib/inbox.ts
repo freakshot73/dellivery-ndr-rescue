@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { db } from './db';
+import { Deferred } from './budget';
+import { db, external, lease } from './db';
 import { scope, SafeError, tms, type SourceEvent } from './tms';
 import { start } from './engine';
 
@@ -18,7 +19,11 @@ export function tenantFor(key: string) {
 async function publish(tenant: string, events: SourceEvent[]) {
   return (await db()).transaction(async (tx) => {
     // Publish only a complete scan. Old events remain available for dedup and audit.
-    await tx.execute(sql`UPDATE inbox SET present=false WHERE tenant=${tenant} AND present`);
+    // Only flip missing rows. A steady feed should not rewrite thousands of rows every tick.
+    const ids = JSON.stringify(events.map((e) => e.ndr_id));
+    await tx.execute(
+      sql`UPDATE inbox SET present=false WHERE tenant=${tenant} AND present AND ndr_id NOT IN (SELECT jsonb_array_elements_text(${ids}::jsonb))`,
+    );
     const inserted = await tx.execute<{ added: number }>(sql`
       WITH incoming AS (
         SELECT * FROM jsonb_to_recordset(${JSON.stringify(events)}::jsonb)
@@ -28,8 +33,13 @@ async function publish(tenant: string, events: SourceEvent[]) {
           SELECT ${tenant},ndr_id,awb,reason_code,attempted_at FROM incoming
           ON CONFLICT(tenant,ndr_id) DO NOTHING RETURNING 1
       ) SELECT count(*)::int AS added FROM additions`);
-    await tx.execute(sql`UPDATE inbox SET present=true WHERE tenant=${tenant} AND ndr_id IN
+    await tx.execute(sql`UPDATE inbox SET present=true WHERE NOT present AND tenant=${tenant} AND ndr_id IN
       (SELECT jsonb_array_elements_text(${JSON.stringify(events.map((e) => e.ndr_id))}::jsonb))`);
+    if (external()) {
+      await tx.execute(sql`UPDATE inbox SET outreach_due=true WHERE tenant=${tenant} AND present AND NOT outreach_due
+        AND attempted_at BETWEEN coalesce((SELECT completed_at FROM feed_runs WHERE tenant=${tenant}),now())-interval '30 minutes' AND now()`);
+      await tx.execute(sql`DELETE FROM feed_checkpoint WHERE tenant=${tenant}`);
+    }
     await tx.execute(sql`INSERT INTO feed_runs VALUES (${tenant},now(),null)
       ON CONFLICT(tenant) DO UPDATE SET completed_at=now(),last_error=null`);
     return inserted.rows[0].added;
@@ -41,11 +51,30 @@ export async function poll(key: string) {
   if (running.has(tenant)) return { state: 'busy' as const };
   const progress = { pages: 0, rows: 0, total: 0 };
   running.set(tenant, progress);
+  let release: (() => Promise<void>) | undefined;
   try {
+    if (external()) {
+      release = await lease('feed:' + tenant);
+      if (!release) return { state: 'busy' as const };
+    }
     const api = tms(key);
     const visited = new Set<number>();
     const events = new Map<string, SourceEvent>();
     let page: number | null = 1;
+    if (external()) {
+      type Snapshot = { pages: number[]; events: SourceEvent[]; page: number };
+      const { rows } = await (
+        await db()
+      ).execute<{ snapshot: Snapshot }>(sql`
+        SELECT snapshot FROM feed_checkpoint WHERE tenant=${tenant} AND updated_at>now()-interval '45 minutes'`);
+      const prior = rows[0]?.snapshot;
+      if (prior) {
+        prior.events.forEach((e) => events.set(e.ndr_id, e));
+        prior.pages.forEach((n) => visited.add(n));
+        progress.pages = visited.size;
+        page = prior.page;
+      }
+    }
     while (page !== null) {
       if (visited.has(page) || visited.size >= 10000)
         throw new SafeError('Invalid pagination. Try syncing again.');
@@ -61,16 +90,32 @@ export async function poll(key: string) {
       progress.rows = events.size;
       progress.total = batch.total;
       page = batch.next_page;
+      if (external() && page && visited.size % 10 === 0) {
+        const snapshot = JSON.stringify({
+          page,
+          pages: [...visited],
+          events: [...events.values()],
+        });
+        await (
+          await db()
+        ).execute(sql`INSERT INTO feed_checkpoint VALUES(${tenant},${snapshot}::jsonb,now())
+          ON CONFLICT(tenant) DO UPDATE SET snapshot=excluded.snapshot,updated_at=now()`);
+      }
     }
-    if (events.size < progress.total)
+    if (events.size < progress.total || (external() && events.size !== progress.total))
       throw new SafeError('Feed changed during sync. Retry for a complete list.');
     const added = await publish(tenant, [...events.values()]);
     return { state: 'done' as const, ...progress, added };
   } catch (e) {
+    if (!release && external()) throw e;
+    if (external() && !(e instanceof Deferred))
+      await (await db()).execute(sql`DELETE FROM feed_checkpoint WHERE tenant=${tenant}`);
     const error =
-      e instanceof SafeError
-        ? e.message
-        : 'Could not complete sync. Check local storage and retry.';
+      e instanceof Deferred
+        ? 'Feed deferred. The next run will continue.'
+        : e instanceof SafeError
+          ? e.message
+          : 'Could not complete sync. Check local storage and retry.';
     await (
       await db()
     ).execute(sql`INSERT INTO feed_runs VALUES (${tenant},null,${error})
@@ -78,6 +123,7 @@ export async function poll(key: string) {
     return { state: 'failed' as const, error, ...progress };
   } finally {
     running.delete(tenant);
+    await release?.();
   }
 }
 
@@ -122,6 +168,18 @@ export function metrics(rows: InboxRow[]) {
     percent: contacted ? Math.round((rescued * 1000) / contacted) / 10 : null,
   };
 }
+// Feed runs and monotonic chat revisions invalidate an otherwise unchanged inbox.
+export async function inboxVersion(key: string) {
+  if (!external()) return;
+  const { rows } = await (
+    await db()
+  ).execute<{ version: string }>(sql`
+    SELECT md5(concat_ws('|',${scope(key)}::text, f.completed_at::text, f.last_error, c.total, c.changes)) AS version
+    FROM (SELECT count(*) AS total, sum(coalesce((body->>'revision')::bigint,0)) AS changes
+      FROM chats WHERE tenant=${scope(key)}) c
+    LEFT JOIN feed_runs f ON f.tenant=${tenantFor(key)}`);
+  return rows[0].version;
+}
 export async function inbox(key: string) {
   const tenant = tenantFor(key),
     store = await db();
@@ -156,7 +214,8 @@ export async function inbox(key: string) {
     progress: running.get(tenant),
     last: run.rows[0]?.completed_at,
     error: run.rows[0]?.last_error,
-    automatic: process.env.NDR_POLL_ENABLED === 'true',
+    scheduled: external(),
+    automatic: external() ? !!process.env.CRON_SECRET : process.env.NDR_POLL_ENABLED === 'true',
   };
 }
 export type Inbox = Awaited<ReturnType<typeof inbox>>;

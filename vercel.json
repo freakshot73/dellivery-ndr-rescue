@@ -1,0 +1,9 @@
+{
+  "schedules": {
+    "ndr-sweep": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/jobs",
+      "requestMethod": "POST"
+    }
+  }
+}

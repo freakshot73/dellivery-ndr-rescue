@@ -1,3 +1,5 @@
+import { bounded } from './budget';
+import { external } from './db';
 import { z } from 'zod';
 import { SafeError } from './tms';
 
@@ -14,7 +16,21 @@ export function demo() {
 export async function handle(fn: () => Promise<unknown>, grader = false) {
   if (grader && process.env.EVAL_ENABLED !== 'true') return new Response(null, { status: 404 });
   try {
-    return Response.json(await fn(), { headers: { 'Cache-Control': 'no-store' } });
+    if (
+      process.env.VERCEL &&
+      (!external() ||
+        !/^https:\/\//.test(process.env.PUBLIC_ORIGIN || '') ||
+        (process.env.OPS_PASSCODE || '').length < 16 ||
+        (process.env.CRON_SECRET || '').length < 16 ||
+        process.env.NDR_TEST_RUN === '1' ||
+        !/^[a-f0-9]{64}$/i.test(process.env.APP_SECRET || '') ||
+        !process.env.DEMO_TENANT_ID ||
+        !process.env.DEMO_TMS_KEY)
+    )
+      throw new SafeError('Service not configured.');
+    return Response.json(await (external() ? bounded(Date.now() + 260000, fn) : fn()), {
+      headers: { 'Cache-Control': 'no-store' },
+    });
   } catch (e) {
     // Never serialize upstream exceptions, request bodies, URLs or credentials.
     return Response.json(

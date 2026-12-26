@@ -1,10 +1,10 @@
 # Architecture
 
-One Next.js and TypeScript server owns one persistent PGlite database. The Windows launcher handles local setup. The production launcher is independent of Windows. Use one Node process and one durable volume.
+One Next.js and TypeScript app supports two storage modes. Without DATABASE_URL, use a single process and durable PGlite disk. On Vercel, use shared PostgreSQL over verified TLS. Run the schema migration before traffic. The Node instrumentation timer is disabled on Vercel and whenever DATABASE_URL is set. No cloud file fallback.
 
 ```text
-                       Node instrumentation
-                  feed timer | reminder timer
+              Local timers or authenticated schedule
+                  feed scan | reminder sweep
                              v
 Hosted NDR feed → inbox → local chat ← browser / evaluator
                     |         |
@@ -32,6 +32,8 @@ Hosted NDR feed → inbox → local chat ← browser / evaluator
 | chats | UUID, unique key fingerprint and NDR ID. Encrypted TMS credential, language, reason, masked turns, proposal, encrypted address draft, contact fingerprint, opt-out operation, reminder, handoff, owner and audit history. |
 | operations | One primary resolution per chat. Unique operation token, pre-write event baseline, fixed payload, receipt, state and verification time. Non-slot payloads are encrypted. STOP uses its own persisted token so it still works after resolution. |
 | budgets | Rolling timestamps and Retry-After deadline per key fingerprint. |
+| runtime_locks | Resource name, random holder and expiry. Database time decides the winner. |
+| feed_checkpoint | Last resumable page boundary by tenant, containing only event projections. |
 | suppressed | Keyed contact fingerprints. Use the phone when available, otherwise AWB. |
 
 A new failure on the same AWB can start a new conversation. A unique expression index replaced the earlier AWB constraint while preserving existing transcripts. Secrets use AES-GCM with a server-only key. Keep this key stable across restarts. A key rotation requires migration.
@@ -40,9 +42,17 @@ A new failure on the same AWB can start a new conversation. A unique expression 
 
 `lib/inbox.ts` follows the actual next_page until null. Zod drops customer details from the list. It stages the minimal rows in memory, checks for loops, invalid page numbers and incomplete totals, then publishes a full snapshot atomically. Older IDs stay available for deduplication. A disappearance alone does not establish delivery. Offset pagination can shift while reading. Retry a failed scan from page one.
 
-One in-process guard covers CLI, timer and button. The one-shot CLI authenticates to the running server, avoiding concurrent database processes. `lib/budget.ts` serializes reservations. All app requests share 30 requests per rolling minute per key. Polling waits at 25. A 429 pauses that key. GETs allow four attempts with jittered backoff. Each network attempt has a ten-second timeout. Browser refresh reads local data. Ops timeline refresh also reads the shipment.
+In embedded mode one in-process guard covers CLI, timer and button. The one-shot CLI authenticates to the running server, avoiding concurrent database processes. `lib/budget.ts` serializes reservations. All app requests share 30 requests per rolling minute per key. Polling waits at 25. A 429 pauses that key. GETs allow four attempts with jittered backoff. Each network attempt has a ten-second timeout. Browser refresh reads local data. Ops timeline refresh also reads the shipment.
 
-Intake alone never creates a chat or writes back. With automatic polling on, a separate worker checks each minute for up to five still-uncontacted, supported failures from the last 30 minutes. A persisted check timestamp prioritizes untried events before the oldest retry. An unsupported reason remains in the inbox without consuming a worker slot. It rereads eligibility before starting local chats. Old backlog is manual. The server checks unanswered chats every 30 seconds. One reminder is due 30 minutes after opening and handoff 30 minutes later. These intervals are configurable in source, chosen for this pilot. Each transition uses a lock, reread and committed state. No external messages leave the app.
+Intake alone never creates a chat or writes back. With embedded automatic polling on, a separate worker checks each minute for up to five still-uncontacted, supported failures from the last 30 minutes. A persisted check timestamp prioritizes untried events before the oldest retry. An unsupported reason remains in the inbox without consuming a worker slot. It rereads eligibility before starting local chats. Old backlog is manual. The server checks unanswered chats every 30 seconds. One reminder is due 30 minutes after opening and handoff 30 minutes later. These intervals are configurable in source, chosen for this pilot. Each transition uses a lock, reread and committed state. No external messages leave the app.
+
+### Serverless scheduling and concurrency
+
+- `lib/db.ts` uses a four-connection pool per runtime. The 330-second chat and worker leases outlive the 300-second function limit. Release compares the holder token. Chat saves compare revisions and the first operation is inserted in the same transaction. A crash after saving intent can leave a pending record, even if no send occurred. Reads are safe to repeat. A missing receipt never authorizes a second write.
+- `lib/budget.ts` uses one short transaction and row lock per key fingerprint. It reserves before every call, using the database clock for expiry. Sleeps and network calls happen after commit. Async request deadlines defer long rate waits. A serverless scan checkpoints every ten pages, resumes within 45 minutes after deferral or interruption and discards invalid scans. No partial rows reach the queue. Pagination is still subject to changes at the source.
+- `POST /api/jobs` checks the scheduler bearer credential, refuses non-production Vercel environments, claims a sweep lease and deduplicates authenticated execution IDs for a day. A direct invocation without an ID has a one-minute cooldown. Cron sweeps have a 255-second working budget. They process up to 50 due demo reminders or handoffs, read up to three pending demo shipments, scan the feed and revalidate up to ten eligible new chats. A 30-minute overlap from the last completed snapshot protects recent outreach across late scans. Existing eligible rows stay marked until handled or absent. Later sweeps revisit persisted work. Neither a precise wakeup nor a fixed processing latency is guaranteed.
+- The demo scheduler never uses a grader key. Independent grader cases reconcile on confirmation or a later message. In Ops, manual serverless sync requires a signed desk session and a two-minute cooldown. Each visible active inbox checks its version every 30 seconds. The version changes on completed scans, errors, chat inserts or revision increments. A hidden or five-minute idle tab pauses refresh. The server remains responsible for scheduled work.
+- `POST /api/serviceability` sends a six-digit PIN to the [official sandbox](https://d2fx6o52qv8n2b.cloudfront.net/) via `GET /v1/pincodes/{pincode}`. Only a matching response with both valid and serviceable true passes. Transport and schema failures stay unknown. `GET /api/desk/export` authorizes a signed operator session and demo tenant, then constructs an allowlisted, text-free JSON timeline from stored decisions. It does not dispatch or infer a courier action.
 
 ## From text to a write
 
@@ -84,4 +94,4 @@ A 15-minute lease identifies one operator session. Replies renew it. A lapsed ow
 
 Metrics include all saved demo conversations, regardless of filters. Contacted means a local opener exists. Resolved means a verified primary operation, including confirmed RTO. Rescued percentage divides verified non-return interventions by contacted cases. The median uses opener-to-verification durations for resolved cases. A stopped contact alone is not counted as resolved.
 
-This is a single-process synthetic demonstration. Multiple replicas would require shared PostgreSQL, a distributed lease, coordinated quotas and a scheduler with durable job ownership. Do not put real customers or real payment links in this build.
+This is a synthetic demonstration. Only the external database path supports multiple app processes. Do not put real customers or real payment links in this build.

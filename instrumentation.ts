@@ -1,4 +1,5 @@
 export async function register() {
+  if (process.env.VERCEL || process.env.DATABASE_URL) return;
   if (process.env.NEXT_RUNTIME !== 'nodejs' || !process.env.DEMO_TMS_KEY) return;
   const shared = globalThis as typeof globalThis & { ndrWorkers?: boolean };
   if (shared.ndrWorkers) return;

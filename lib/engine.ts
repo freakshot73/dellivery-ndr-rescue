@@ -28,10 +28,13 @@ import {
   type Action,
   type Lang,
 } from './dialogue';
+import { sql } from 'drizzle-orm';
+import { timeLeft } from './budget';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { options, validDate } from './policy';
 import {
+  db,
   exclusive,
   insert,
   load,
@@ -418,8 +421,28 @@ export async function turn(id: string, text: string, demoKey?: string, requestId
   });
 }
 
+// Check saved pending operations in oldest-checked order. Never dispatch a second write.
+export async function recoverPending(key: string) {
+  const store = await db();
+  const { rows } = await store.execute<{ id: string }>(sql`
+  SELECT c.id FROM chats c LEFT JOIN operations o ON o.chat_id=c.id
+  WHERE c.tenant=${scope(key)} AND (o.body->>'state'='pending' OR c.body->'optOut'->>'state'='pending')
+  ORDER BY c.checked_at NULLS FIRST,c.id LIMIT 3`);
+  for (const { id } of rows) {
+    if (timeLeft() < 30000) break;
+    await exclusive(id, async () => {
+      const data = await load(id);
+      authorize(data.chat, key);
+      if ([data.op, data.chat.optOut].some((o) => o?.state === 'pending')) {
+        await store.execute(sql`UPDATE chats SET checked_at=now() WHERE id=${id}`);
+        await reconcile(data, tms(key), 1);
+      }
+    });
+  }
+}
+
 export async function view(id: string, key: string, refresh = false) {
-  return exclusive(id, async () => {
+  const read = async () => {
     const data = await load(id);
     const { chat } = data;
     const op = chat.optOut || data.op;
@@ -464,7 +487,8 @@ export async function view(id: string, key: string, refresh = false) {
         timeline: s.timeline.map(({ at, event }) => ({ at, event })),
       },
     };
-  });
+  };
+  return refresh ? exclusive(id, read) : read();
 }
 export type View = Awaited<ReturnType<typeof view>>;
 export async function opening(id: string) {

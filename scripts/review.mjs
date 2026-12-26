@@ -12,9 +12,14 @@ const manifest = lines(readFileSync('PUBLIC_FILES.txt', 'utf8'));
 const allowed = new Set(manifest);
 if (!manifest.length || manifest.length !== allowed.size)
   throw new Error('Empty or duplicate manifest entries');
-const known = [process.env.DEMO_TMS_KEY, process.env.APP_SECRET, process.env.OPS_PASSCODE].filter(
-  Boolean,
-);
+const known = [
+  process.env.TEST_DATABASE_URL,
+  process.env.DATABASE_URL,
+  process.env.CRON_SECRET,
+  process.env.DEMO_TMS_KEY,
+  process.env.APP_SECRET,
+  process.env.OPS_PASSCODE,
+].filter(Boolean);
 if (process.platform === 'win32' && existsSync('.local')) {
   const env = { ...process.env };
   for (const k in env) if (k.toLowerCase() === 'psmodulepath') delete env[k];
@@ -66,7 +71,7 @@ const signatures = [
   /Bearer\s+[a-zA-Z0-9_-]{18,}/,
   /(?:sk-[A-Za-z0-9_-]{25,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[A-Z0-9]{16})/,
   /C:[\\/]Users[\\/]/i,
-  /^((DEMO_TMS_KEY|APP_SECRET|OPS_PASSCODE)=\S+)/m,
+  /^((TEST_DATABASE_URL|DATABASE_URL|CRON_SECRET|DEMO_TMS_KEY|APP_SECRET|OPS_PASSCODE)=\S+)/m,
 ];
 function scan(text, source = true) {
   if (known.some((secret) => text.includes(secret))) fail('known secret match');

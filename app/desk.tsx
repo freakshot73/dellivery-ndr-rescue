@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useState, useRef, type FormEvent } from 'react';
+import { whileActive } from './activity';
+import { Pincode } from './pincode';
 import { Samples } from './samples';
 import { Controls, History } from './ops/controls';
 import type { View } from '../lib/engine';
@@ -132,8 +134,7 @@ export default function Desk({
   }
   useEffect(() => {
     if (!chat?.id) return;
-    const timer = setInterval(refreshLocal, 4000);
-    return () => clearInterval(timer);
+    return whileActive(refreshLocal, 4000);
   }, [chat?.id]);
   function send(e: FormEvent) {
     e.preventDefault();
@@ -324,6 +325,7 @@ export default function Desk({
                 {ops && <History chat={chat} />}
               </div>
               <aside>
+                {(ops || chat.reason === 'ADDRESS_ISSUE') && <Pincode key={chat.id} />}
                 {ops && <Controls chat={chat} refresh={refreshLocal} />}
                 <section>
                   <h2>{ops ? 'Write status' : 'Delivery request'}</h2>

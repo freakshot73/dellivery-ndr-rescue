@@ -1,4 +1,5 @@
 // Loopback by default. Only the Railway start command requests container networking.
+if (process.env.DATABASE_URL) throw new Error('Use next start for PostgreSQL.');
 import { spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import { accessSync, constants, mkdirSync, statSync } from 'node:fs';

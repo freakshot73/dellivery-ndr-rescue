@@ -4,9 +4,11 @@ India AI Open · Round 2 · Forward Deployed Engineer · Build
 
 A synthetic delivery desk with a WhatsApp-style web chat. Buyers can reschedule, correct an address, switch from cash to a prepaid link, confirm a return or opt out. Every confirmed primary operation is recorded before the network call. The app reads the hosted shipment independently before claiming success.
 
-**Release candidate.** Public source and public deployment are distinct checks; external HTTPS and a fresh hosted write are still unverified. No submission or attestation is claimed. Only disposable sandbox data belongs here. The app never sends a real WhatsApp message. Read [discovery](docs/discovery.md), [architecture](ARCHITECTURE.md), [walkthrough](docs/walkthrough.md), [release checklist](RELEASE.md) and the [three-line draft](SUBMISSION.txt).
+**Release candidate.** The PostgreSQL branch passed a fresh synthetic sandbox reschedule from a local production server. Vercel, Neon and public HTTPS still require validation. No submission or attestation is claimed. Only disposable sandbox data belongs here. The app never sends a real WhatsApp message. Read [discovery](docs/discovery.md), [architecture](ARCHITECTURE.md), [walkthrough](docs/walkthrough.md), [release checklist](RELEASE.md) and the [three-line draft](SUBMISSION.txt).
 
-A private [Railway Hobby runbook](RELEASE.md#railway-hobby-candidate-after-separate-approval) covers the one-service configuration, persistent volume, secret names, deployment checks and costs. See the release checklist for the outstanding deployment verification.
+Start with the [Vercel Hobby and Neon runbook](RELEASE.md#vercel-hobby-with-neon-free) for the serverless candidate. Use PostgreSQL and Vercel Schedules there. The local Windows commands below retain the embedded database. Keep their environment variables separate.
+
+A separate [Railway Hobby runbook](RELEASE.md#railway-hobby-candidate-after-separate-approval) covers the one-service configuration, persistent volume, secret names, deployment checks and costs. See the release checklist for the outstanding deployment verification.
 
 ## Run on Windows
 
@@ -30,7 +32,7 @@ For the already installed and built copy, just run `npm.cmd run start:poll`. Sto
 - The five-minute server timer waits for each run to finish. Local chat reminders also run without a browser. Old backlog is manually available. Web chat creation for fresh cases is separate from intake. The default first reminder is due at 30 minutes and handoff at 60 minutes if there is no response.
 - To change the prefilled AWB, stop the server and run `npm.cmd run seed`, then restart and sync. A new AWB may still belong to a suppressed contact. Several sandbox-generated cases shared a phone in testing. Demonstrate STOP last. Do not reset opt-outs.
 
-The first run provisions a disposable tenant and encryption key if missing. Windows DPAPI protects local launcher credentials. OneDrive can sync files, including ignored ones. Keep the working tree private. Never distribute it wholesale. The portable production host uses separately injected credentials and a stable private disk. See [.env.example](.env.example) for the variable names and [RELEASE.md](RELEASE.md) for the two launch paths.
+The first run provisions a disposable tenant and encryption key if missing. Windows DPAPI protects local launcher credentials. OneDrive can sync files, including ignored ones. Keep the working tree private. Never distribute it wholesale. The portable production host uses separately injected credentials and a stable private disk. See [.env.example](.env.example) for the variable names and [RELEASE.md](RELEASE.md) for the launch paths.
 
 **If the sandbox returns HTTP 500**, keep the saved demo and its data directory. An existing server can show saved transcripts and the last complete inbox. For a read-only walkthrough, inspect the priority groups in Ops without creating a case. A fresh Windows setup needs successful tenant and example provisioning. For a pending operation, check that same shipment’s independent timeline and do not repeat the write. Use a different disposable fixture for a future test.
 
@@ -38,7 +40,13 @@ The first run provisions a disposable tenant and encryption key if missing. Wind
 
 The primary demo entry opens an eligible unopened sandbox case by failure reason, checks current shipment eligibility, and offers a language picker. It excludes previously opened AWBs and the prefilled historical example. A temporary upstream failure leaves the user able to choose another case or browse the reason-filtered Ops inbox. Fresh creation is available under Advanced, with a clear warning; a failed creation is not retried automatically.
 
-On 26 December, the production build passed; 76 local unit tests and 13 browser tests passed against isolated simulated TMS fixtures (4 inbox, 3 booking, 4 outcomes, 2 preview). The reminder/handoff/STOP restart check passed. Local health and home returned HTTP 200; five failure-reason groups were available in the saved inbox at review time. These counts are not production outcomes. Fresh hosted fixture creation remained blocked by HTTP 500 and successful hosted write-back for this revision is not claimed.
+**Vercel candidate, 26 December.** Two local production servers shared a real disposable PostgreSQL 17 database. With synthetic transport, `npm run test:postgres` exercised concurrency, job recovery, reminders, delayed receipts, exact grader contracts and a masked audit download in Edge. All 76 unit tests, type checking and the production build passed. The 13 original browser and evaluator checks also passed with isolated simulations (4 inbox, 3 booking, 4 other outcomes and 2 preview), along with the embedded restart and release rehearsals. The local Next route dependency traces measured about 19 MiB each. Deployed bundle sizes are unknown. [Reproduction and rollout](RELEASE.md#vercel-hobby-with-neon-free).
+
+**Organizer sandbox, same day.** An authenticated job read 2,004 distinct events over 41 pages in 62 seconds. In Edge, opening an existing address case and checking a public PIN left zero delivery operations. The documented GET returned valid but unserviceable for 110001, 400001 and 560001. Positive and unknown coverage were simulated. A separate fresh synthetic fixture returned HTTP 201. The exact evaluator endpoints produced a proposal with zero bookings, then one confirmed booking verified in the shipment timeline. The other actions and fault injection on this branch were tested with simulated transport. Earlier failures below are retained for context.
+
+**Try it.** Open an address correction case or any Ops timeline. Use **Check coverage** to query the official sandbox. An unavailable or mismatched result is unknown. No address is saved by this lookup. In Ops, join the desk and choose **Download masked audit** for timestamps, speaker roles, decision state and the last stored independent verification. Refresh from TMS first for a fresh check. The export contains no message text, address, AWB, key or raw TMS payload. No voice calls, pilot accuracy benchmark, measured rupee savings or per-brand configuration are claimed.
+
+**Earlier main baseline.** On 26 December, the production build passed; 76 local unit tests and 13 browser tests passed against isolated simulated TMS fixtures (4 inbox, 3 booking, 4 outcomes, 2 preview). The reminder/handoff/STOP restart check passed. Local health and home returned HTTP 200; five failure-reason groups were available in the saved inbox at review time. These counts are not production outcomes. Fresh hosted fixture creation remained blocked by HTTP 500 and successful hosted write-back for this revision is not claimed.
 
 ## Rescue Priority Queue
 
@@ -74,7 +82,7 @@ The message endpoint waits for any write and bounded verification. An uncertain 
 | Area | Implementation and local evidence | Limits |
 | --- | --- | --- |
 | M1 discovery | [Workflow, outcomes, risks and scope](docs/discovery.md) | Targets need real pilot data |
-| M2 integration | Complete paginated scans, persistent event and key scope, rolling rate budget, Retry-After and bounded retries | One server instance. Hidden grader untested |
+| M2 integration | Complete paginated scans, persistent event and key scope, rolling rate budget, Retry-After and bounded retries | Embedded mode requires one process. Hosted scheduler and hidden grader untested |
 | M3 multilingual | Five reasons, optional first-chat picker, four primary and 20 regional phrase sets, confirmation, serviceability, one reminder and handoff | Scripted vocabulary and a small local intent model. No general translator |
 | M4 write-back | Independent timeline checks for slot, address, payment link, RTO and opt-out. Lost-success tests on every action | Pending cases require review. No blind replay |
 | M5 ops | Live inbox, explainable Rescue Priority Queue, filters, transcripts, timeline, lease-based takeover, defined metrics | Demo authorization and proxy outcomes. No real staff directory |
@@ -110,7 +118,7 @@ npm.cmd run test:inbox
 Remove-Item Env:CHECK_INBOX_SYNC
 ```
 
-The optional button test needs a stable feed and expects zero additions on replay. For a restart replay, stop the server, start it again and repeat the one-shot command. Reopening the same event must reuse its chat. The 300-case optional harness, voice and per-brand configuration are outside this mandatory build.
+The optional button test needs a stable feed and expects zero additions on replay. For a restart replay, stop the server, start it again and repeat the one-shot command. Reopening the same event must reuse its chat. The optional 300-case evaluation, cost per rescue, voice and brand configuration are outside this build.
 
 ## Language preference checks · 26 December 2026
 
@@ -158,6 +166,7 @@ The optional button test needs a stable feed and expects zero additions on repla
 | OpenAI Codex · release recheck | Read the pending synthetic shipment and open NDR without retrying the write. Bounded provisioning to one failed tenant request. Rechecked the local browser, tests, history, deployment guards and language counts. Documented the distinction between historical hosted evidence and this build. |
 | OpenAI Codex · language picker and workflows | Implemented and tested the per-chat preference, mobile controls, additional typed phrase sets, numeric normalization, workflow templates and tests. Used isolated local simulations. Preserved the saved conversation and its pending operation. No native-speaker validation or new hosted success is claimed. |
 | OpenAI Codex and Dot | Joseph reported the failing fresh-case option and requested a clear demo path. Codex implemented the existing-case entry, exclusion rules and tests; Dot reviewed the saved test evidence, verified the local entry point and prepared documentation and release. |
+| OpenAI Codex · Vercel branch | Implemented the PostgreSQL adapter, schema migration, leases, scheduler, shared quota, feed recovery, idle refresh, pincode UI, audit export, two-process tests and runbook. Ran local and simulated regressions, an official sandbox feed and pincode check, and one new synthetic evaluator reschedule. No external deployment or account provisioning. |
 | Runtime | The local classifier uses a small hand-authored vocabulary and examples for clarification only. Deterministic code controls writes. No third-party model is invoked. |
 
 The first local commit records the previously tested baseline on the actual date Git was initialized. No backdating or credit for work Joseph has not performed. Update this log after personal review. Read [the walkthrough](docs/walkthrough.md) before making any submission statement.

@@ -1,7 +1,10 @@
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { sql } from 'drizzle-orm';
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { drizzle as postgres } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { schema } from '../scripts/schema.mjs';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import type { Action, Lang } from './dialogue';
@@ -18,6 +21,7 @@ export type Chat = {
   secret: string;
   messages: Message[];
   browserTurns?: string[];
+  revision?: number;
   proposal?: Choice;
   stopped?: boolean;
   reason?: string;
@@ -65,34 +69,37 @@ export function unseal(value: string) {
   return Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString();
 }
 
+export function external() {
+  return !process.env.VITEST && !!process.env.DATABASE_URL;
+}
 async function open() {
+  if (external()) {
+    if (process.env.VERCEL) {
+      const url = new URL(process.env.DATABASE_URL!);
+      if (
+        !['postgresql:', 'postgres:'].includes(url.protocol) ||
+        url.searchParams.get('sslmode') !== 'verify-full'
+      )
+        throw new Error('Configure verified PostgreSQL TLS.');
+    }
+    const pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      max: 4,
+      connectionTimeoutMillis: 8000,
+      idleTimeoutMillis: 5000,
+      allowExitOnIdle: true,
+    });
+    pool.on('error', () => console.error('Postgres connection unavailable.'));
+    return postgres(pool);
+  }
+  if (process.env.VERCEL && !process.env.VITEST) throw new Error('Missing persistent database.');
   mkdirSync(process.env.NDR_DATA_DIR || '.local', { recursive: true });
   const directory = resolve(
     process.env.NDR_DATA_DIR || '.local',
     process.env.NDR_TEST_RUN === '1' ? 'test-pg' : 'pg',
   );
   const pg = process.env.VITEST ? new PGlite() : new PGlite(directory);
-  await pg.exec(`
-    CREATE TABLE IF NOT EXISTS chats (
-      id uuid PRIMARY KEY, tenant text NOT NULL, awb text NOT NULL, body jsonb NOT NULL
-    );
-    -- Keep all original chats and use their already persisted NDR IDs.
-    CREATE UNIQUE INDEX IF NOT EXISTS chats_by_event ON chats (tenant,(body->>'ndr'));
-    ALTER TABLE chats DROP CONSTRAINT IF EXISTS chats_tenant_awb_key;
-    CREATE TABLE IF NOT EXISTS suppressed(contact text PRIMARY KEY);
-    CREATE TABLE IF NOT EXISTS inbox (
-      tenant text NOT NULL, ndr_id text NOT NULL, awb text NOT NULL, reason text NOT NULL,
-      attempted_at timestamptz NOT NULL, present boolean NOT NULL DEFAULT true,
-      PRIMARY KEY(tenant,ndr_id)
-    );
-    ALTER TABLE inbox ADD COLUMN IF NOT EXISTS outreach_checked_at timestamptz;
-    CREATE TABLE IF NOT EXISTS feed_runs (
-      tenant text PRIMARY KEY, completed_at timestamptz, last_error text
-    );
-    CREATE TABLE IF NOT EXISTS budgets (fingerprint text PRIMARY KEY, body jsonb NOT NULL);
-    CREATE TABLE IF NOT EXISTS operations (
-      chat_id uuid PRIMARY KEY REFERENCES chats(id), token uuid NOT NULL UNIQUE, body jsonb NOT NULL
-    );`);
+  await pg.exec(schema);
   return drizzle(pg);
 }
 const world = globalThis as typeof globalThis & {
@@ -103,8 +110,37 @@ export async function db() {
   return (world.rescueDB ??= open());
 }
 
-// Single Node process. Serialize UI and grader messages for the same chat.
+// Lease exceeds the 300s Hobby function ceiling. Stale saves also fail the revision check.
+export async function lease(resource: string, seconds = 330) {
+  const holder = randomUUID();
+  const store = await db();
+  const result = await store.execute(sql`INSERT INTO runtime_locks(resource,holder,expires_at)
+    VALUES(${resource},${holder},clock_timestamp()+${seconds}::int * interval '1 second')
+    ON CONFLICT(resource) DO UPDATE SET holder=excluded.holder,expires_at=excluded.expires_at
+    WHERE runtime_locks.expires_at<=clock_timestamp() RETURNING holder`);
+  if (!result.rows.length) return;
+  return async () => {
+    await store.execute(
+      sql`DELETE FROM runtime_locks WHERE resource=${resource} AND holder=${holder}`,
+    );
+  };
+}
 export async function exclusive<T>(id: string, fn: () => Promise<T>) {
+  if (external()) {
+    const until = Date.now() + 15000;
+    do {
+      const release = await lease('chat:' + id);
+      if (release) {
+        try {
+          return await fn();
+        } finally {
+          await release();
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 180 + Math.random() * 150));
+    } while (Date.now() < until);
+    throw new Error('Conversation busy');
+  }
   const locks = (world.locks ??= new Map());
   const previous = locks.get(id) || Promise.resolve();
   let release!: () => void;
@@ -132,7 +168,8 @@ export async function lookup(tenant: string, awb: string, ndr?: string) {
 export async function insert(c: Chat) {
   await (
     await db()
-  ).execute(sql`INSERT INTO chats VALUES (${c.id},${c.tenant},${c.awb},${JSON.stringify(c)}::jsonb)
+  )
+    .execute(sql`INSERT INTO chats(id,tenant,awb,body) VALUES (${c.id},${c.tenant},${c.awb},${JSON.stringify(c)}::jsonb)
     ON CONFLICT DO NOTHING`);
   return (await lookup(c.tenant, c.awb, c.ndr))!;
 }
@@ -146,10 +183,14 @@ export async function load(id: string) {
   return { chat: row.chat, op: row.op ?? undefined } as RecordData;
 }
 export async function save({ chat, op }: RecordData, first = false) {
+  const previous = chat.revision ?? 0;
   await (
     await db()
   ).transaction(async (tx) => {
-    await tx.execute(sql`UPDATE chats SET body=${JSON.stringify(chat)}::jsonb WHERE id=${chat.id}`);
+    const saved =
+      await tx.execute(sql`UPDATE chats SET body=${JSON.stringify({ ...chat, revision: previous + 1 })}::jsonb
+      WHERE id=${chat.id} AND coalesce((body->>'revision')::int,0)=${previous} RETURNING id`);
+    if (!saved.rows.length) throw new Error('Concurrent update');
     if (chat.stopped && chat.contact)
       await tx.execute(sql`INSERT INTO suppressed VALUES(${chat.contact}) ON CONFLICT DO NOTHING`);
     if (!op) return;
@@ -163,4 +204,5 @@ export async function save({ chat, op }: RecordData, first = false) {
         sql`UPDATE operations SET body=${JSON.stringify(op)}::jsonb WHERE chat_id=${chat.id} AND token=${op.key}`,
       );
   });
+  chat.revision = previous + 1;
 }

@@ -4,6 +4,7 @@ import { spawnSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes, createHmac } from 'node:crypto';
 
+if (process.env.DATABASE_URL) throw new Error('Unset DATABASE_URL for the local demo and tests.');
 const root = 'https://d2fx6o52qv8n2b.cloudfront.net';
 const mode = process.argv[2] || 'dev';
 mkdirSync('.local', { recursive: true });

@@ -1,4 +1,5 @@
 'use client';
+import { whileActive } from '../activity';
 import { useState, useEffect } from 'react';
 import type { View } from '../../lib/engine';
 type Status = {
@@ -24,8 +25,7 @@ export function Controls({ chat, refresh }: { chat: View; refresh: () => void })
   }
   useEffect(() => {
     void check();
-    const t = setInterval(check, 4000);
-    return () => clearInterval(t);
+    return whileActive(check, 4000);
   }, [chat.id]);
   async function act(action: string) {
     setBusy(true);
@@ -58,9 +58,12 @@ export function Controls({ chat, refresh }: { chat: View; refresh: () => void })
   return (
     <section className="controls">
       <h2>Human takeover</h2>
-      {chat.stopped || chat.closed ? (
-        <small>Messaging closed</small>
-      ) : !state ? (
+      {state?.joined && (
+        <a href={`/api/desk/export?id=${chat.id}`} download>
+          Download masked audit
+        </a>
+      )}
+      {!state ? (
         <small>Checking session…</small>
       ) : !state.joined ? (
         <>
@@ -77,6 +80,8 @@ export function Controls({ chat, refresh }: { chat: View; refresh: () => void })
             Join desk
           </button>
         </>
+      ) : chat.stopped || chat.closed ? (
+        <small>Messaging closed</small>
       ) : state.mine && !state.expired ? (
         <>
           <small>You own this chat. Automation is paused.</small>

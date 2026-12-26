@@ -30,7 +30,7 @@ export async function session() {
 }
 export async function join(code: string) {
   const expected = process.env.OPS_PASSCODE;
-  if (!expected && process.env.PUBLIC_ORIGIN)
+  if (!expected && (process.env.PUBLIC_ORIGIN || process.env.VERCEL))
     throw new SafeError('Operator access not configured.');
   if (expected && !equal(expected, code)) throw new SafeError('Invalid desk code.');
   const base = randomUUID() + '.' + (Date.now() + 8 * 3600000);

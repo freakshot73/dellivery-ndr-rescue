@@ -1,7 +1,7 @@
 import { reasons, type Action } from './dialogue';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
-import { reserve, pauseUntil } from './budget';
+import { Deferred, reserve, pauseUntil } from './budget';
 import type { Choice } from './policy';
 
 const base = 'https://d2fx6o52qv8n2b.cloudfront.net';
@@ -90,7 +90,7 @@ export function tms(key: string) {
         if (r.status < 500 && r.status !== 429)
           throw new SafeError('TMS read rejected (' + r.status + ').');
       } catch (e) {
-        if (e instanceof SafeError) throw e;
+        if (e instanceof Deferred || e instanceof SafeError) throw e;
       }
       if (i < 3) await sleep(350 * 2 ** i + Math.random() * 200);
     }
@@ -136,7 +136,8 @@ export function tms(key: string) {
       const p = z
         .object({ valid: z.boolean(), serviceable: z.boolean(), pincode: z.coerce.string() })
         .parse(await read('/v1/pincodes/' + pin));
-      return p.pincode === pin && p.valid && p.serviceable;
+      if (p.pincode !== pin) throw new SafeError('Could not verify this pincode.');
+      return p.valid && p.serviceable;
     },
     async get(awb: string) {
       const result = shipment.parse(await read(path(awb)));

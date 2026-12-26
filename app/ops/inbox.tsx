@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { whileActive } from '../activity';
+import { useEffect, useRef, useState } from 'react';
 import type { Inbox } from '../../lib/inbox';
 
 import { reasons } from '../../lib/dialogue';
@@ -62,21 +63,29 @@ export default function InboxPage({
   const [priorityOnly, setPriorityOnly] = useState(false);
   const [group, setGroup] = useState('');
   const [index, setIndex] = useState(0);
+  const version = useRef('');
   async function refresh() {
     try {
-      const res = await fetch('/api/inbox', { cache: 'no-store' });
+      const res = await fetch('/api/inbox', {
+        cache: 'no-store',
+        headers: { 'X-Inbox-Version': version.current },
+      });
       if (!res.ok) throw new Error();
-      setData(await res.json());
+      const snapshot = await res.json();
+      if (snapshot.unchanged) setData((old) => old && { ...old });
+      else {
+        version.current = snapshot.version || '';
+        setData(snapshot);
+      }
       setFailed(false);
     } catch {
       setFailed(true);
     }
   }
   useEffect(() => {
-    void refresh();
-    const timer = setInterval(refresh, 5000);
-    return () => clearInterval(timer);
-  }, []);
+    if (!version.current) void refresh();
+    return whileActive(refresh, data?.scheduled ? 30000 : 5000);
+  }, [data?.scheduled]);
   async function sync() {
     setBusy(true);
     setError('');
@@ -85,7 +94,10 @@ export default function InboxPage({
         method: 'POST',
         headers: { 'X-Sync': 'inbox' },
       });
-      if (!res.ok && res.status !== 409)
+      if (res.status === 403)
+        setError('Join the desk from a case to sync manually, or wait for the scheduled scan.');
+      else if (res.status === 429) setError('Manual refresh is limited to once every two minutes.');
+      else if (!res.ok && res.status !== 409)
         setError('Sync did not finish. Try again when the service is available.');
     } catch {
       setError('Lost connection during sync. Check progress before retrying.');
@@ -172,8 +184,8 @@ export default function InboxPage({
         </div>
         <div className="feedline" role="status">
           <span>
-            {data?.automatic ? 'Auto sync on' : 'Manual sync'} ·{' '}
-            {data?.last ? 'Last completed ' + stamp(data.last) : 'No completed sync yet'}
+            {data?.scheduled ? 'Scheduled mode' : data?.automatic ? 'Auto sync on' : 'Manual sync'}{' '}
+            · {data?.last ? 'Last completed ' + stamp(data.last) : 'No completed sync yet'}
           </span>
           {syncing && (
             <b>
@@ -332,7 +344,9 @@ export default function InboxPage({
                   : !data.last
                     ? syncing
                       ? 'Reading the first snapshot. This can take a few minutes.'
-                      : 'Select Sync feed to import open events.'
+                      : data.scheduled
+                        ? 'Waiting for the first scheduled scan. Check the last run in Vercel if this persists.'
+                        : 'Select Sync feed to import open events.'
                     : !rows.length
                       ? 'The last sync found no open events.'
                       : 'No events match your filters.'}

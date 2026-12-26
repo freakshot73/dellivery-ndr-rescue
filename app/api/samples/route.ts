@@ -5,7 +5,7 @@ import { SafeError, tms } from '../../../lib/tms';
 import { reasons } from '../../../lib/dialogue';
 import { regionalCodes, regional } from '../../../lib/regional';
 import { start } from '../../../lib/engine';
-import { exclusive } from '../../../lib/db';
+import { exclusive, external, lease } from '../../../lib/db';
 
 let last = 0;
 export async function POST(req: Request) {
@@ -21,7 +21,8 @@ export async function POST(req: Request) {
       .parse(await req.json());
     const key = demo();
     return exclusive('sample', async () => {
-      if (Date.now() - last < 10000) throw new SafeError('Please wait ten seconds between cases.');
+      if (external() ? !(await lease('sample-cooldown', 10)) : Date.now() - last < 10000)
+        throw new SafeError('Please wait ten seconds between cases.');
       last = Date.now();
       const local = regional(language) ? language : undefined;
       if (local && !['CUSTOMER_NOT_REACHABLE', 'FUTURE_DELIVERY_REQUESTED'].includes(reason))
