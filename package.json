@@ -10,6 +10,8 @@
     "start": "node scripts/local.mjs start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "eval:pilot": "vitest run --mode pilot",
+    "eval:cost": "node --experimental-strip-types scripts/cost.ts",
     "test:live": "node scripts/local.mjs live",
     "seed": "node scripts/local.mjs seed",
     "start:poll": "node scripts/local.mjs watch",

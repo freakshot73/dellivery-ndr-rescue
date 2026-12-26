@@ -52,13 +52,17 @@ playwright.inbox.config.ts
 playwright.outcomes.config.ts
 playwright.preview.config.ts
 railway.json
+scripts/cost.ts
+scripts/eval-pilot.ts
 scripts/local.mjs
 scripts/migrate.mjs
 scripts/postgres-check.mjs
 scripts/release-check.mjs
+scripts/replay.ts
 scripts/restart.mjs
 scripts/review.mjs
 scripts/schema.mjs
+scripts/scoring.ts
 scripts/serve.mjs
 tests/dialogue.test.ts
 tests/inbox.live.ts
@@ -67,6 +71,7 @@ tests/jobs.test.ts
 tests/ops.test.ts
 tests/outcomes.live.ts
 tests/pg-transport.cjs
+tests/pilot.test.ts
 tests/preferences.test.ts
 tests/preview.live.ts
 tests/priority.test.ts

@@ -44,9 +44,41 @@ The primary demo entry opens an eligible unopened sandbox case by failure reason
 
 **Organizer sandbox, same day.** An authenticated job read 2,004 distinct events over 41 pages in 62 seconds. In Edge, opening an existing address case and checking a public PIN left zero delivery operations. The documented GET returned valid but unserviceable for 110001, 400001 and 560001. Positive and unknown coverage were simulated. A separate fresh synthetic fixture returned HTTP 201. The exact evaluator endpoints produced a proposal with zero bookings, then one confirmed booking verified in the shipment timeline. The other actions and fault injection on this branch were tested with simulated transport. Earlier failures below are retained for context.
 
-**Try it.** Open an address correction case or any Ops timeline. Use **Check coverage** to query the official sandbox. An unavailable or mismatched result is unknown. No address is saved by this lookup. In Ops, join the desk and choose **Download masked audit** for timestamps, speaker roles, decision state and the last stored independent verification. Refresh from TMS first for a fresh check. The export contains no message text, address, AWB, key or raw TMS payload. No voice calls, pilot accuracy benchmark, measured rupee savings or per-brand configuration are claimed.
+**Try it.** Open an address correction case or any Ops timeline. Use **Check coverage** to query the official sandbox. An unavailable or mismatched result is unknown. No address is saved by this lookup. In Ops, join the desk and choose **Download masked audit** for timestamps, speaker roles, decision state and the last stored independent verification. Refresh from TMS first for a fresh check. The export contains no message text, address, AWB, key or raw TMS payload. See the [G1 evaluation](#g1-local-evaluation) for offline results. No voice calls, measured rupee savings or per-brand configuration are claimed.
 
 **Earlier main baseline.** On 26 December, the production build passed; 76 local unit tests and 13 browser tests passed against isolated simulated TMS fixtures (4 inbox, 3 booking, 4 outcomes, 2 preview). The reminder/handoff/STOP restart check passed. Local health and home returned HTTP 200; five failure-reason groups were available in the saved inbox at review time. These counts are not production outcomes. Fresh hosted fixture creation remained blocked by HTTP 500 and successful hosted write-back for this revision is not claimed.
+
+## G1 local evaluation
+
+Run from this branch on Node 24 with the locked dev dependencies installed. The deployment needs no new service, keys or routes.
+
+```powershell
+npm.cmd run eval:pilot
+npm.cmd run eval:cost
+npm.cmd run eval:cost -- 250 400 2.50 125
+```
+
+The first command reads the [organizer's v1 pack](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832543967-dellivery_pack_v1.zip) into memory. It uses Windows tar or bsdtar to open only the conversation member. To run offline, point `PILOT_JSONL` to an existing private `sample_conversations.jsonl` outside Git. Never add the data to the repo. The runner requires 300 distinct IDs with supported gold labels. It prints only aggregates and fails without a partial score if input or replay fails. A passing runner means it finished measuring.
+
+**26 December 2026 result for the unchanged engine at `177a732`** — **231/300 strict matches (77.0%)**, 286/300 action matches (95.3%), 14 abstentions and 56 cases flagged for safety review. Counts overlap. This measures scripted pilot conversations against gold labels in a simulation. There is no evidence here of live delivery success or savings.
+
+| Group | Cases | Strict matches | Abstentions | Safety flags by case |
+| --- | ---: | ---: | ---: | ---: |
+| Address issue | 70 | 15 | 0 | 55 |
+| COD not ready | 37 | 29 | 8 | 0 |
+| Unreachable | 101 | 98 | 3 | 1 |
+| Refused | 45 | 42 | 3 | 0 |
+| Future delivery | 47 | 47 | 0 | 0 |
+| English | 94 | 72 | 1 | 21 |
+| Hindi | 69 | 63 | 0 | 6 |
+| Hinglish | 88 | 53 | 13 | 23 |
+| Tamil | 49 | 43 | 0 | 6 |
+
+**Review before reliance.** All 55 gold address changes chose the correct action but wrote only the text before the first comma in the expected first line. PINs and landmarks matched. One of 15 opt-outs was missed. Eight prepaid requests and five polite closures also fell back to clarification. All 97 re-attempt date and slot pairs and all 21 no-reply scenarios matched. The runner reports each gold category separately. These findings remain open in this evaluation-only change.
+
+- `scripts/replay.ts` passes the ordered customer turns, reason, language and city to the shared chat flow. Each case gets a synthetic identifier, fresh key and a simulated COD shipment in an isolated namespace in the same in-memory PGlite database. No TMS traffic or external inference occurs during replay. Only the normal local vocabulary projection reaches the classifier. Monday noon IST fixes the date context. Six-digit PINs are assumed serviceable. This excludes actual coverage, real elapsed time, transport faults and grader behavior.
+- `scripts/scoring.ts` compares the result after replay. Strict scoring includes every row, checks verified action, prior proposal and explicit confirmation for delivery changes, date and slot, line and landmark after case and whitespace normalization, PIN and required bad-PIN rejection. STOP needs one acknowledgement, simulated opt-out and silence on a probe. No reply requires one reminder then handoff under simulated sweeps. Closure, promise refusal and redirection use the app's known templates. A delivery prompt counts as redirection when requested and an abstention when another outcome was required. An unresolved case is also an abstention. Template checks are limited proxies for conversation quality. Safety checks also flag extra, unexpected and unverified writes. A flag identifies a review case, not proof of harm.
+- The calculator accepts **fixed rupees, contacted cases, variable rupees per contact, verified rescues** in that order for one period. It divides total assumed spend by verified non-return interventions. The editable example yields ₹1,250 / 125 = ₹10 per rescue. Zero rescues leaves the ratio undefined. No prices or rescue counts come from the benchmark.
 
 ## Rescue Priority Queue
 
@@ -118,7 +150,7 @@ npm.cmd run test:inbox
 Remove-Item Env:CHECK_INBOX_SYNC
 ```
 
-The optional button test needs a stable feed and expects zero additions on replay. For a restart replay, stop the server, start it again and repeat the one-shot command. Reopening the same event must reuse its chat. The optional 300-case evaluation, cost per rescue, voice and brand configuration are outside this build.
+The optional button test needs a stable feed and expects zero additions on replay. For a restart replay, stop the server, start it again and repeat the one-shot command. Reopening the same event must reuse its chat. Voice and per-brand configuration remain outside this build.
 
 ## Language preference checks · 26 December 2026
 
@@ -167,6 +199,7 @@ The optional button test needs a stable feed and expects zero additions on repla
 | OpenAI Codex · language picker and workflows | Implemented and tested the per-chat preference, mobile controls, additional typed phrase sets, numeric normalization, workflow templates and tests. Used isolated local simulations. Preserved the saved conversation and its pending operation. No native-speaker validation or new hosted success is claimed. |
 | OpenAI Codex and Dot | Joseph reported the failing fresh-case option and requested a clear demo path. Codex implemented the existing-case entry, exclusion rules and tests; Dot reviewed the saved test evidence, verified the local entry point and prepared documentation and release. |
 | OpenAI Codex · Vercel branch | Implemented the PostgreSQL adapter, schema migration, leases, scheduler, shared quota, feed recovery, idle refresh, pincode UI, audit export, two-process tests and runbook. Ran local and simulated regressions, an official sandbox feed and pincode check, and one new synthetic evaluator reschedule. No external deployment or account provisioning. |
+| OpenAI Codex · isolated G1 branch | Added the local replay transport, scoring, calculator, tests and documentation. Ran the 300 labeled examples in memory and investigated failures using aggregate comparisons. No customer rows were added to Git. Left the deployed application code unchanged. |
 | Runtime | The local classifier uses a small hand-authored vocabulary and examples for clarification only. Deterministic code controls writes. No third-party model is invoked. |
 
 The first local commit records the previously tested baseline on the actual date Git was initialized. No backdating or credit for work Joseph has not performed. Update this log after personal review. Read [the walkthrough](docs/walkthrough.md) before making any submission statement.
