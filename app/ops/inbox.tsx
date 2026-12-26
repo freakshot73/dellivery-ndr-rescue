@@ -44,15 +44,21 @@ function age(value: string) {
   return Math.floor(minutes / 1440) + 'd ' + Math.floor((minutes % 1440) / 60) + 'h';
 }
 
-export default function InboxPage() {
+export default function InboxPage({
+  initialReason = '',
+  unopened = false,
+}: {
+  initialReason?: string;
+  unopened?: boolean;
+}) {
   const [data, setData] = useState<Inbox>();
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState('');
   const [query, setQuery] = useState('');
-  const [reason, setReason] = useState('');
-  const [filter, setFilter] = useState('');
+  const [reason, setReason] = useState(reasons.includes(initialReason) ? initialReason : '');
+  const [filter, setFilter] = useState(unopened ? 'new' : '');
   const [priorityOnly, setPriorityOnly] = useState(false);
   const [group, setGroup] = useState('');
   const [index, setIndex] = useState(0);
@@ -112,7 +118,7 @@ export default function InboxPage() {
 
   const rows = data?.rows || [];
   const supportedCount = rows.filter((r) => reasons.includes(r.reason)).length;
-  const options = Array.from(new Set(rows.map((r) => r.reason))).sort();
+  const options = Array.from(new Set([...reasons, ...rows.map((r) => r.reason)])).sort();
   const filtered = rows.filter(
     (r) =>
       (!reason || r.reason === reason) &&

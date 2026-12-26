@@ -196,10 +196,11 @@ export default function Desk({
         {error && <p role="alert">{error}</p>}
         {!chat ? (
           <div className="start-grid">
+            <Samples />
             <section className="lookup">
               <div className="stamp">↗</div>
-              <h1>{ops ? 'Shipment lookup' : 'Delivery help'}</h1>
-              <p>Enter a sandbox AWB or choose a case from the ops inbox.</p>
+              <h2>{ops ? 'Shipment lookup' : 'Resume by AWB'}</h2>
+              <p>Use a known sandbox shipment number to open its saved conversation.</p>
               <form onSubmit={send}>
                 <label>
                   Shipment AWB
@@ -214,11 +215,8 @@ export default function Desk({
                   {busy ? 'Checking shipment…' : ops ? 'View shipment' : 'Open chat'}
                 </button>
               </form>
-              <small>
-                Open chat resumes saved history. Use Start demo chat for a fresh conversation.
-              </small>
+              <small>For a separate conversation, choose an unopened case by failure reason.</small>
             </section>
-            <Samples />
           </div>
         ) : (
           <>

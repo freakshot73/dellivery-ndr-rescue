@@ -40,6 +40,59 @@ test('Ops inbox navigation, filters, reason filtering and saved chat', async ({ 
   expect(page.url() === before).toBe(true);
 });
 
+test('Cash unavailable opens an existing case after a fixture outage, with reason-filtered Ops', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  let creates = 0;
+  await page.route('**/api/samples', (route) => {
+    creates++;
+    return route.fulfill({
+      status: 503,
+      json: { error: 'Case creation temporarily unavailable. Check Ops.' },
+    });
+  });
+  await page.goto('/');
+  const open = page.getByRole('button', { name: 'Open existing case →' });
+  await expect(open).toBeInViewport();
+  const prefill = await page.getByLabel('Shipment AWB').inputValue();
+  await expect(page.getByLabel('Chat language')).toBeHidden();
+  await page.getByLabel('Failure reason').selectOption('COD_NOT_READY');
+  await expect(open).toBeEnabled();
+  expect(creates).toBe(0);
+  await page.locator('.advanced summary').click();
+  await page.getByLabel('Chat language').selectOption('en');
+  await page.getByRole('button', { name: 'Create fresh case →' }).click();
+  await expect(page.locator('.samples').getByRole('alert')).toContainText(
+    'temporarily unavailable',
+  );
+  await expect(open).toBeInViewport();
+  expect(await page.locator('body').evaluate((el) => el.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  const link = page.getByRole('link', { name: /Browse cash unavailable/ });
+  const target = await link.getAttribute('href');
+  expect(target).toBe('/ops?reason=COD_NOT_READY&status=new');
+  const ops = await page.context().newPage();
+  await ops.goto(new URL(target!, page.url()).href);
+  await expect(ops.getByLabel('Reason', { exact: true })).toHaveValue('COD_NOT_READY');
+  await expect(ops.getByLabel('Status')).toHaveValue('new');
+  await expect(ops.locator('tbody tr').first()).toContainText('COD not ready');
+  await ops.close();
+  await open.click();
+  await expect(page.getByLabel('Which language would you like?')).toBeVisible();
+  await expect(page.locator('aside')).toContainText('No write');
+  const id = new URL(page.url()).searchParams.get('id');
+  const info = await (await page.request.get('/api/chat?id=' + id)).json();
+  expect(
+    info.awb !== prefill &&
+      info.reason === 'COD_NOT_READY' &&
+      !info.operation &&
+      info.messages.length === 1,
+  ).toBe(true);
+  expect(creates).toBe(1);
+});
+
 test('Optional full replay via the manual Sync feed control', async ({ page }) => {
   test.skip(
     process.env.CHECK_INBOX_SYNC !== '1',
@@ -70,7 +123,8 @@ test('Two private sessions: exclusive takeover, live operator reply, release and
 }) => {
   await page.goto('/');
   // Never take over the prefilled shipment. It belongs to the person running the demo.
-  await page.getByRole('button', { name: 'Start demo chat →' }).click();
+  await page.locator('.advanced summary').click();
+  await page.getByRole('button', { name: 'Create fresh case →' }).click();
   const assistant = page.locator('.bar');
   await expect(assistant).toContainText('Delivery assistant active');
   const day = dayInIndia(1);

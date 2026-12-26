@@ -4,19 +4,19 @@ Use synthetic examples only. These are preparation notes, not a record of anyone
 
 ## Five-minute demo
 
-1. Open the home page in a private window. Pick **Customer unreachable** and **Hinglish**. Click **Start demo chat**. Try “Haan, kal shaam aa jaana”. If tomorrow is Sunday choose “parso shaam”. Read the exact proposed date. The initial haan must not commit anything.
+1. Open the home page in a private window. Pick **Customer unreachable**, click **Open existing case**, then choose **Hinglish** in the chat. Try “Haan, kal shaam aa jaana”. If tomorrow is Sunday choose “parso shaam”. Read the exact proposed date. The initial haan must not commit anything.
 2. Open the ops timeline. Check the saved transcript and the independent shipment timeline. Return via Chat, then type “Haan, confirm kar do”. Repeat it. Verify one new REATTEMPT_SCHEDULED entry and the same next slot. Explain that the write receipt and independent evidence are separate.
 3. Start a new cash-unavailable case in Tamil. Enter “ஆன்லைனில் செலுத்தலாமா?” and then “ஆம், சரி”. Show PAYMENT_LINK_SENT and PREPAID_PENDING. No money was collected by this app.
 4. Try an address case in English. Use “42 Test Lane, near Demo Clock, pincode 12345”. The five-digit PIN must be rejected. Send “42 Test Lane, near Demo Clock, same PIN” to reuse the synthetic shipment's PIN. Only a serviceable PIN can proceed. Reply “Yes, correct”. Verify ADDRESS_UPDATED. The desk sees a masked transcript.
 5. Try a refused shipment in English. Send “I never ordered this. Cancel it.” Check the return question before “Yes, correct”. Verify RTO_CONFIRMED. For a separate later-delivery example choose Hindi, click a valid date, add “सुबह”, then send “हाँ, सही है”.
 6. On a fresh case open Ops in another window. Join the desk and take over. Send a slot from the customer page. The assistant stays silent. Send “I am checking the delivery details.” from the desk and wait up to four seconds. Release ownership. Test STOP on a disposable case and confirm the session closes and the TMS shows opt-out.
 
-The sample creator has a ten-second cooldown. The sandbox quota can delay reads, especially during a sync. The full restart test shortens the reminder interval to four seconds without changing normal operation.
+The optional Advanced fresh-case creator has a ten-second cooldown and can fail while the organizer sandbox is unavailable; use the existing-case route instead. The sandbox quota can delay reads, especially during a sync. The full restart test shortens the reminder interval to four seconds without changing normal operation.
 
 ## Two-minute queue and language check
 
 1. Open **Ops inbox → Rescue Priority Queue**. Choose **Check TMS**. If empty, explain that there are no matching pending operations. On a pending case read the independent timeline and stop there. Never press confirm again to force a success.
-2. Choose **Unopened** and filter by customer unreachable. Open an eligible synthetic case or choose Gujarati under **Try a fresh case**. Leave the prefilled historical chat alone. If the sandbox cannot read or create a case, run `npm.cmd test` and explain the fixture results separately.
+2. Choose **Unopened** and filter by customer unreachable. Open an eligible synthetic case or open an existing unopened case from the home page and select Gujarati in the first chat control. Leave the prefilled historical chat alone. If the sandbox cannot read or create a case, run `npm.cmd test` and explain the fixture results separately.
 3. In **Which language would you like?**, select Sanskrit. Send an eligible ISO date plus “सायम्”. Check the exact evening proposal. Change language to Gujarati. Refresh and verify the language, proposal and message count survived. No booking has been submitted. On a separate fresh case you can skip the picker and type directly.
 4. Pick one displayed ISO date, append “સાંજે” and send. Check that the reply gives the same date and evening IST. Reply “કદાચ”, then “હા”. The first reply meant maybe, so the later yes must do nothing. Check **No write**. To try again, send the full date and slot. Only on a fresh disposable case, explicitly confirm the new proposal. Check the independent event before claiming success.
 5. Change **Calendar language**. Explain that the browser formats labels while the server validates the ISO date. Try the slot buttons and observe that nothing sends until you tap Send.

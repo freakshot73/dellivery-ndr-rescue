@@ -4,9 +4,10 @@ test('Clean Edge context, future delivery in Hindi, protected desk and browser v
 }) => {
   test.setTimeout(300000);
   await page.goto('/');
+  await page.locator('.advanced summary').click();
   await page.getByLabel('Failure reason').selectOption('FUTURE_DELIVERY_REQUESTED');
   await page.getByLabel('Chat language').selectOption('hi');
-  await page.getByRole('button', { name: 'Start demo chat →' }).click();
+  await page.getByRole('button', { name: 'Create fresh case →' }).click();
   await expect(page.locator('.thread')).toContainText('बाद में');
   const date = await page.locator('aside .outline').last().innerText();
   const message = page.getByLabel('Message', { exact: true });
@@ -50,8 +51,9 @@ test('Gujarati guided slot, ambiguity clears confirmation, mobile calendar and t
   await new Promise((resolve) => setTimeout(resolve, 61000));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await page.locator('.advanced summary').click();
   await page.getByLabel('Chat language').selectOption('gu');
-  await page.getByRole('button', { name: 'Start demo chat →' }).click();
+  await page.getByRole('button', { name: 'Create fresh case →' }).click();
   await expect(page.locator('.thread')).toContainText('ડિલિવરી');
   const message = page.getByLabel('Message', { exact: true });
   const send = async (text: string) => {

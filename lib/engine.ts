@@ -56,13 +56,23 @@ function available(s: Shipment) {
   if (s.opted_out || s.status !== 'NDR' || s.next_attempt !== null)
     throw new SafeError('Shipment is no longer eligible. Check the TMS.');
 }
-export async function start(awb: string, key: string, eventId?: string, localLanguage?: Regional) {
+export async function start(
+  awb: string,
+  key: string,
+  eventId?: string,
+  localLanguage?: Regional,
+  unopenedReason?: string,
+) {
   const tenant = scope(key);
   const api = tms(key);
   const event = await api.event(awb, eventId);
   const ndr = event?.ndr_id;
   if (!ndr && eventId) throw new SafeError('This NDR is no longer open. Refresh the inbox.');
+  if (unopenedReason && (event?.reason_code !== unopenedReason || awb === process.env.DEMO_AWB))
+    throw new SafeError('This shipment no longer matches the selected case.');
   const existing = await lookup(tenant, awb, ndr);
+  if (existing && unopenedReason)
+    throw new SafeError('This chat was already opened. Choose another case.');
   if (existing) return existing;
   if (!ndr) throw new SafeError('No open supported NDR.');
   available(await api.get(awb));
@@ -82,7 +92,10 @@ export async function start(awb: string, key: string, eventId?: string, localLan
   };
   if (await blocked(chat)) throw new SafeError('Contact opted out.');
   message(chat, 'agent', opener(lang, reason));
-  return insert(chat);
+  const id = await insert(chat);
+  if (unopenedReason && id !== chat.id)
+    throw new SafeError('This chat was already opened. Choose another case.');
+  return id;
 }
 
 function signature(e: Shipment['timeline'][number]) {

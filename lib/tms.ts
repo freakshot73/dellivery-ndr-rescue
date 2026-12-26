@@ -105,7 +105,11 @@ export function tms(key: string) {
         customer_name: 'Demo Guest',
       });
       if (!response.ok)
-        throw new SafeError('Example creation unavailable. Check the inbox before retrying.');
+        throw new SafeError(
+          response.status >= 500
+            ? 'The organizer’s sandbox could not confirm case creation. It may be temporarily unavailable. Check Ops before creating another case.'
+            : 'The sandbox declined case creation. Open an existing case or check Ops.',
+        );
       return z.object({ awb: z.string(), ndr_id: z.string() }).parse(await response.json());
     },
     async page(page: number) {

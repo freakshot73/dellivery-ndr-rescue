@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { inbox, poll, openEvent } from '../lib/inbox';
+import { demoOptions, inbox, poll, openEvent } from '../lib/inbox';
 import { tms, scope } from '../lib/tms';
 import { reserve } from '../lib/budget';
 import { randomBytes } from 'node:crypto';
@@ -88,6 +88,65 @@ test('successive NDRs on one AWB get distinct chats, concurrent opens share one'
   expect(all.find((r) => r.ndr_id === 'later')?.chat_id).toBe(next);
   expect(all.find((r) => r.ndr_id === 'first')?.chat_id).toBe(first);
 });
+
+test('demo candidates exclude prefill, future attempts, duplicate AWBs and previous chat history', async () => {
+  vi.stubEnv('APP_SECRET', randomBytes(32).toString('hex'));
+  vi.stubEnv('DEMO_AWB', 'prefill');
+  const key = 'review-inbox',
+    reason = 'COD_NOT_READY';
+  const event = (id: string, awb = id) => ({ ...a, awb, reason_code: reason, ndr_id: id });
+  let rows = [
+    event('prefill'),
+    event('b'),
+    event('a'),
+    event('other1', 'multi'),
+    event('other2', 'multi'),
+    { ...event('future'), attempted_at: '2099-01-01T00:00:00Z' },
+  ];
+  let status = 'NDR',
+    liveReason = reason;
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    calls.push(init.method + ' ' + new URL(url).pathname);
+    if (url.includes('status=open')) return batch(rows);
+    const awb = new URL(url).searchParams.get('awb');
+    if (awb)
+      return Response.json({
+        data: [{ ...event(awb), status: 'open', reason_code: liveReason }],
+        next_page: null,
+      });
+    return Response.json({
+      awb: url.split('/').at(-1),
+      status,
+      next_attempt: null,
+      opted_out: false,
+      timeline: [],
+    });
+  });
+  await poll(key);
+  calls.length = 0;
+  expect(await demoOptions('other-review-tenant')).toEqual([]);
+  expect(await demoOptions(key)).toEqual([{ reason, ndr_id: 'a', total: 2 }]);
+  await expect(openEvent(key, 'prefill', reason)).rejects.toThrow();
+  await expect(openEvent(key, 'a', 'ADDRESS_ISSUE')).rejects.toThrow();
+  expect(calls).toEqual([]);
+  liveReason = 'ADDRESS_ISSUE';
+  await expect(openEvent(key, 'a', reason)).rejects.toThrow();
+  liveReason = reason;
+  status = 'DELIVERED';
+  await expect(openEvent(key, 'a', reason)).rejects.toThrow();
+  expect((await inbox(key)).rows.some((r) => r.chat_id)).toBe(false);
+  status = 'NDR';
+  calls.length = 0;
+  const id = await openEvent(key, 'a', reason);
+  expect(calls).toEqual(['GET /v1/ndr', 'GET /v1/shipments/a']);
+  await expect(openEvent(key, 'a', reason)).rejects.toThrow();
+  expect((await inbox(key)).rows.filter((r) => r.chat_id).map((r) => r.chat_id)).toEqual([id]);
+  rows = [event('later', 'a'), event('b')];
+  await poll(key);
+  expect(await demoOptions(key)).toEqual([{ reason, ndr_id: 'b', total: 1 }]);
+  expect(calls.every((call) => call.startsWith('GET '))).toBe(true);
+}, 20000);
 
 test('bounded 5xx retries and no retries on authorization failure', async () => {
   let requests = 0;

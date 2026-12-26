@@ -161,7 +161,33 @@ export async function inbox(key: string) {
 }
 export type Inbox = Awaited<ReturnType<typeof inbox>>;
 
-export async function openEvent(key: string, ndr: string) {
+// Read the completed local feed only. Exclude the prefilled shipment and every
+// AWB with local history, even if a different NDR for that shipment appears.
+export async function demoOptions(key: string) {
+  const dbResult = await (
+    await db()
+  ).execute<{ reason: string; ndr_id: string; total: number }>(sql`
+    WITH candidates AS (
+      SELECT i.reason,i.ndr_id,i.attempted_at,count(*) OVER (PARTITION BY i.awb) AS on_shipment
+      FROM inbox i
+      WHERE i.tenant=${tenantFor(key)} AND i.present AND i.attempted_at<=now()
+        AND i.awb<>${process.env.DEMO_AWB || ''}
+        AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.tenant=${scope(key)} AND c.awb=i.awb)
+    )
+    SELECT DISTINCT ON (reason) reason,ndr_id,(count(*) OVER (PARTITION BY reason))::int AS total
+    FROM candidates WHERE on_shipment=1
+    ORDER BY reason,attempted_at DESC,ndr_id`);
+  return dbResult.rows.filter((r) => reasons.includes(r.reason));
+}
+export type DemoOptions = Awaited<ReturnType<typeof demoOptions>>;
+
+export async function openEvent(key: string, ndr: string, unopenedReason?: string) {
+  if (
+    unopenedReason &&
+    !(await demoOptions(key)).some((o) => o.ndr_id === ndr && o.reason === unopenedReason)
+  ) {
+    throw new SafeError('The inbox changed. Choose another unopened case.');
+  }
   const result = await (
     await db()
   ).execute<{ awb: string; reason: string }>(sql`
@@ -169,5 +195,5 @@ export async function openEvent(key: string, ndr: string) {
   const row = result.rows[0];
   if (!row || !reasons.includes(row.reason))
     throw new SafeError('No supported open event. Refresh the inbox.');
-  return start(row.awb, key, ndr);
+  return start(row.awb, key, ndr, undefined, unopenedReason);
 }

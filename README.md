@@ -4,9 +4,9 @@ India AI Open · Round 2 · Forward Deployed Engineer · Build
 
 A synthetic delivery desk with a WhatsApp-style web chat. Buyers can reschedule, correct an address, switch from cash to a prepaid link, confirm a return or opt out. Every confirmed primary operation is recorded before the network call. The app reads the hosted shipment independently before claiming success.
 
-**Local release candidate.** No public URL, GitHub remote, deployment, submission or attestation. Only disposable sandbox data belongs here. The app never sends a real WhatsApp message. Read [discovery](docs/discovery.md), [architecture](ARCHITECTURE.md), [walkthrough](docs/walkthrough.md), [release checklist](RELEASE.md) and the [three-line draft](SUBMISSION.txt).
+**Release candidate.** Public source and public deployment are distinct checks; external HTTPS and a fresh hosted write are still unverified. No submission or attestation is claimed. Only disposable sandbox data belongs here. The app never sends a real WhatsApp message. Read [discovery](docs/discovery.md), [architecture](ARCHITECTURE.md), [walkthrough](docs/walkthrough.md), [release checklist](RELEASE.md) and the [three-line draft](SUBMISSION.txt).
 
-A private [Railway Hobby runbook](RELEASE.md#railway-hobby-candidate-after-separate-approval) covers the one-service configuration, persistent volume, secret names, deployment checks and costs. The demo remains local.
+A private [Railway Hobby runbook](RELEASE.md#railway-hobby-candidate-after-separate-approval) covers the one-service configuration, persistent volume, secret names, deployment checks and costs. See the release checklist for the outstanding deployment verification.
 
 ## Run on Windows
 
@@ -22,8 +22,8 @@ npm.cmd run start:poll
 
 For the already installed and built copy, just run `npm.cmd run start:poll`. Stop with Ctrl+C. For editing use `npm.cmd run dev`. For manual polling only use `npm.cmd start`. Never run two processes on the same PGlite data directory.
 
-- Open [chat](http://127.0.0.1:3000/) in a private window. Choose a synthetic reason and language under **Try a fresh case**, or open an existing sandbox AWB. Creating a demo case calls the documented test NDR endpoint. Only one example can start per ten seconds.
-- **Open chat** reuses the saved transcript. Check the header first. A human operator or handoff pauses automation. Only the lease holder can release the case. After expiry, a desk member can claim and release it. Old messages remain history. Send a new request once the header says **Delivery assistant active**. For a clean demo choose **Start demo chat**.
+- Open [chat](http://127.0.0.1:3000/) in a private window. Choose a failure reason under **Open an existing case**, then pick the language inside the chat. The main flow uses an unopened eligible sandbox shipment and does not change it on open. The advanced fresh-case creator is optional when the upstream service is healthy. Creating a demo case calls the documented test NDR endpoint. Only one example can start per ten seconds.
+- **Open chat** reuses the saved transcript. Check the header first. A human operator or handoff pauses automation. Only the lease holder can release the case. After expiry, a desk member can claim and release it. Old messages remain history. Send a new request once the header says **Delivery assistant active**. For a clean demo choose **Open existing case** from the demo panel, or an eligible unopened event in Ops.
 - Try “kal shaam” and check the date. Sunday is excluded. Send “haan, confirm kar do” only after checking the proposal. Repeat it and inspect the independent TMS timeline.
 - Open [Ops inbox](http://127.0.0.1:3000/ops). Use the reason and status filters, search by AWB and open the timeline. In local demo mode click **Join desk**, then **Take over**. No local password is required. In public-origin mode only the separately supplied reviewer passcode can join. Do not commit it. A second browser cannot take over an active lease.
 - A complete feed can take several minutes. A separate terminal can run `npm.cmd run poll` against the running local app. Exit 0 means success, 2 means already active, 1 means unavailable or failed. A local scheduler can run `npm.cmd` with arguments `run poll` and the project as its working directory under the same Windows account. No scheduler task was installed.
@@ -33,6 +33,12 @@ For the already installed and built copy, just run `npm.cmd run start:poll`. Sto
 The first run provisions a disposable tenant and encryption key if missing. Windows DPAPI protects local launcher credentials. OneDrive can sync files, including ignored ones. Keep the working tree private. Never distribute it wholesale. The portable production host uses separately injected credentials and a stable private disk. See [.env.example](.env.example) for the variable names and [RELEASE.md](RELEASE.md) for the two launch paths.
 
 **If the sandbox returns HTTP 500**, keep the saved demo and its data directory. An existing server can show saved transcripts and the last complete inbox. For a read-only walkthrough, inspect the priority groups in Ops without creating a case. A fresh Windows setup needs successful tenant and example provisioning. For a pending operation, check that same shipment’s independent timeline and do not repeat the write. Use a different disposable fixture for a future test.
+
+## Demo entry and latest evidence
+
+The primary demo entry opens an eligible unopened sandbox case by failure reason, checks current shipment eligibility, and offers a language picker. It excludes previously opened AWBs and the prefilled historical example. A temporary upstream failure leaves the user able to choose another case or browse the reason-filtered Ops inbox. Fresh creation is available under Advanced, with a clear warning; a failed creation is not retried automatically.
+
+On 26 December, the production build passed; 76 local unit tests and 13 browser tests passed against isolated simulated TMS fixtures (4 inbox, 3 booking, 4 outcomes, 2 preview). The reminder/handoff/STOP restart check passed. Local health and home returned HTTP 200; five failure-reason groups were available in the saved inbox at review time. These counts are not production outcomes. Fresh hosted fixture creation remained blocked by HTTP 500 and successful hosted write-back for this revision is not claimed.
 
 ## Rescue Priority Queue
 
@@ -151,6 +157,7 @@ The optional button test needs a stable feed and expects zero additions on repla
 | OpenAI Codex · priority and languages | Designed and coded the priority rules, queue, regional phrase tables, guided calendar, tests and documentation. Built a private test simulation during a sandbox outage. Diagnosed a nullable language preference on the hosted feed and checked pending behavior. No human translation review or hosted success is claimed for this revision. |
 | OpenAI Codex · release recheck | Read the pending synthetic shipment and open NDR without retrying the write. Bounded provisioning to one failed tenant request. Rechecked the local browser, tests, history, deployment guards and language counts. Documented the distinction between historical hosted evidence and this build. |
 | OpenAI Codex · language picker and workflows | Implemented and tested the per-chat preference, mobile controls, additional typed phrase sets, numeric normalization, workflow templates and tests. Used isolated local simulations. Preserved the saved conversation and its pending operation. No native-speaker validation or new hosted success is claimed. |
+| OpenAI Codex and Dot | Joseph reported the failing fresh-case option and requested a clear demo path. Codex implemented the existing-case entry, exclusion rules and tests; Dot reviewed the saved test evidence, verified the local entry point and prepared documentation and release. |
 | Runtime | The local classifier uses a small hand-authored vocabulary and examples for clarification only. Deterministic code controls writes. No third-party model is invoked. |
 
 The first local commit records the previously tested baseline on the actual date Git was initialized. No backdating or credit for work Joseph has not performed. Update this log after personal review. Read [the walkthrough](docs/walkthrough.md) before making any submission statement.

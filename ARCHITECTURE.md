@@ -68,6 +68,10 @@ The first customer control can send a same-origin `PATCH /api/chat` containing o
 
 `lib/regional.ts` matches normalized phrases for slots, returns, payment links, negatives, affirmative replies and STOP. The picker resolves shared words and pins the reply language. Some spelling and script variants require explicit selection. Native decimal digits are normalized for dates and structured addresses. The original masking and encryption rules still apply. The shared engine reuses the IST policy, PIN validation and independent write verification. Unclear input clears a proposal and asks for clarification. STOP takes precedence over ownership. Language changes do not release the desk or authorize a write.
 
+## Reviewer demo entry
+
+The home screen reads a small, reason-grouped projection of the saved inbox. Candidate selection excludes all AWBs with local chat history and the prefilled example, and requires a matching unique open NDR. On click the server revalidates the candidate, checks eligibility against the TMS, and rejects stale or already-open cases. The read and open do not perform a delivery write. A separate advanced sample creator uses the organizer fixture endpoint; an error is surfaced without automatic replay. Ops filters can still be opened directly.
+
 ## Rescue Priority Queue
 
 `lib/inbox.ts` projects the latest actor and time, lease, proposal, reminder, suppression and operation status from stored records. It does not send transcripts or credentials to the list. `lib/priority.ts` ranks the filtered snapshot independently of the worker. Pending primary operations take precedence even if a person owns the case. Next come expired leases, handoffs and unanswered customer messages, then confirmations outstanding for 30 minutes, unanswered reminders past 30 minutes, overdue first reminders and supported unopened events. Each level sorts oldest relevant timestamp first, then by source event ID. The visible age column measures time since the failed attempt.
