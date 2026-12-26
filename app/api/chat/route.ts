@@ -1,6 +1,22 @@
 import { z } from 'zod';
 import { demo, awb, handle, id, text } from '../../../lib/http';
-import { start, turn, view } from '../../../lib/engine';
+import { start, turn, view, chooseLanguage } from '../../../lib/engine';
+import { choices } from '../../../lib/languages';
+import { sameSite } from '../../../lib/ops';
+
+export function PATCH(req: Request) {
+  if (!sameSite(req) || !req.headers.get('content-type')?.startsWith('application/json'))
+    return new Response(null, { status: 403 });
+  return handle(async () => {
+    const body = z
+      .object({ id, language: z.enum(['auto', ...choices]) })
+      .strict()
+      .parse(await req.json());
+    const key = demo();
+    await chooseLanguage(body.id, key, body.language);
+    return view(body.id, key);
+  });
+}
 
 export function POST(req: Request) {
   return handle(async () => {

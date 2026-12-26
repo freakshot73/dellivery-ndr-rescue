@@ -58,6 +58,14 @@ export async function run(env) {
     console.log('Restart check: opening isolated shipment');
     const { id } = await read('', { awb: env.DEMO_AWB });
     const state = () => read('?id=' + id);
+    const picked = await fetch(url + '/api/chat', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Origin: url },
+      body: JSON.stringify({ id, language: 'bn' }),
+    });
+    assert.equal(picked.status, 200);
+    const chosen = await picked.json();
+    assert.ok(chosen.preference === 'bn' && !chosen.operation && chosen.messages.length === 1);
     async function waitFor(field) {
       for (let i = 0; i < 60; i++) {
         const current = await state();
@@ -73,7 +81,8 @@ export async function run(env) {
     await sleep(4000);
     await boot();
     const next = await waitFor('handoffAt');
-    console.log('Restart check: handoff persisted');
+    assert.equal(next.preference, 'bn');
+    console.log('Restart check: handoff and language persisted');
     assert.ok(next.handoffAt && next.reminderAt === first.reminderAt && next.messages.length === 2);
     const halted = await read('', { id, text: 'STOP' });
     assert.equal(halted.optOut, 'verified');

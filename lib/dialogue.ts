@@ -1,6 +1,7 @@
 import { decide, describe, options, type Choice } from './policy';
 
 import {
+  asciiDigits,
   identify,
   regional,
   regionalStop,
@@ -39,6 +40,7 @@ export function language(value?: string | null): Lang {
 export function detect(input: string, current: Lang): Lang {
   const local = identify(input, current);
   if (local) return local;
+  if (/\b(naalai|naalaikku|naalai marunaal|kaalai|maalai|mathiyam)\b/i.test(input)) return 'ta';
   if (/^english$/i.test(input.trim())) return 'en';
   if (
     regional(current) &&
@@ -204,8 +206,17 @@ export function say(lang: Lang, key: keyof typeof text) {
   return text[key][['en', 'hi', 'hinglish', 'ta'].indexOf(lang)];
 }
 export function opener(l: Lang, reason: string) {
-  if (regional(l) && ['CUSTOMER_NOT_REACHABLE', 'FUTURE_DELIVERY_REQUESTED'].includes(reason))
-    return say(l, 'slot');
+  if (regional(l)) {
+    const key =
+      reason === 'ADDRESS_ISSUE'
+        ? 'address'
+        : reason === 'COD_NOT_READY'
+          ? 'cod'
+          : reason === 'CUSTOMER_REFUSED'
+            ? 'refused'
+            : 'slot';
+    return regionalText(l).hello + '! ' + say(l, key);
+  }
   if (reason === 'ADDRESS_ISSUE') return say(l, 'address');
   if (reason === 'COD_NOT_READY') return say(l, 'cod');
   if (reason === 'CUSTOMER_REFUSED') return say(l, 'refused');
@@ -238,11 +249,17 @@ export function confirmation(input: string) {
   );
 }
 export function slotDecision(input: string, now = new Date(), current: Lang = 'hinglish') {
+  input = asciiDigits(input);
   const code = identify(input, current) || current;
   if (uncertain(input)) return { kind: 'ask' as const, reply: say(code, 'slot') };
   if (regional(code)) return localSlot(code, input, now);
   const normalized = input
     .toLowerCase()
+    .replace(/\bnaalai marunaal\b/g, ' parso ')
+    .replace(/\b(?:naalai|naalaikku)\b/g, ' kal ')
+    .replace(/\bkaalai\b/g, ' morning ')
+    .replace(/\bmathiyam\b/g, ' afternoon ')
+    .replace(/\bmaalai\b/g, ' evening ')
     .replace(/day after tomorrow|நாளை மறுநாள்|மறுநாள்|परसों|परसो/g, ' parso ')
     .replace(/कल|நாளை/g, ' kal ')
     .replace(/आज|இன்று/g, ' aaj ')
@@ -253,7 +270,7 @@ export function slotDecision(input: string, now = new Date(), current: Lang = 'h
 }
 export const stopRequested = (t: string) =>
   regionalStop(t) ||
-  /^(stop(?: all| messaging me| messages| please)?|unsubscribe|opt[ -]?out|do not (?:contact|message) me|messages? band karo|संदेश बंद करें|நிறுத்து)[.!। ]*$/i.test(
+  /^(stop(?: all| messaging me| messages| please)?|unsubscribe|opt[ -]?out|do not (?:contact|message) me|messages? band karo|संदेश बंद करें|நிறுத்து|niruthunga)[.!। ]*$/i.test(
     t.trim(),
   );
 export const forbidden = (t: string) =>
@@ -270,13 +287,14 @@ export const online = (t: string) =>
   /upi|prepaid|payment link|pay online|online payment|ऑनलाइन|भुगतान लिंक|ஆன்லை|இணைப்பு/i.test(t);
 export type Address = { line1: string; landmark: string; city: string; pincode: string };
 export function parseAddress(input: string, old: Partial<Address> = {}): Partial<Address> {
+  input = asciiDigits(input);
   const draft = { ...old };
   const parts = input
     .replace(
       /^.*?(?:full address:|it is |पता गलत है।|முகவரி தவறு\.|address galat hai\.|missing tha\.)\s*/i,
       '',
     )
-    .split(/[,;\n]/)
+    .split(/[,،;\n]/)
     .map((s) => s.trim().replace(/[.।]$/, ''));
   const pin = input.match(/(?:^|\D)(\d{5,7})(?!\d)/)?.[1];
   if (pin) draft.pincode = pin;

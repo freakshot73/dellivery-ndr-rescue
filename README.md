@@ -40,12 +40,17 @@ In **Ops inbox**, select **Rescue Priority Queue**. Check pending TMS writes fir
 
 ## Language coverage
 
-For re-attempts the demo offers **15 chat modes**. Of the [22 scheduled languages](https://www.mha.gov.in/sites/default/files/Eighth_Schedule.pdf), **13** have native-script slot examples in tests (Hindi and Tamil plus the 11 below) and **9** have guided controls only. English and Hinglish are two additional modes outside that count. Browser date localization is independent of conversation support.
+The first control in an active customer chat is **Which language would you like?** Pick a language or start typing. **Change language** saves a preference for that conversation, including after a reload or server restart. **Auto-detect** returns to automatic selection. A change keeps your draft, transcript and unconfirmed proposal. It cannot send a message, submit a confirmation or contact the TMS. The sample form's language only sets the initial opener.
 
-- English, Hindi, Hinglish and Tamil remain the primary scripted paths across five reasons.
-- Gujarati, Bengali, Marathi, Telugu, Kannada, Malayalam, Punjabi, Odia, Urdu, Assamese and Nepali have tested phrases for re-attempts. For unreachable or later-delivery cases, choose a chat language or send a supported native date and slot. A small set of Romanized and mixed expressions works too. The date uses ISO digits and IST. An exact confirmation must follow a valid proposal. Type **English** to switch for other requests. Use **STOP** or a supported local opt-out phrase.
-- **Calendar language** offers all 22 scheduled languages. Localized weekday and month labels depend on browser support. ISO dates stay visible. Date and slot buttons only fill the composer. Send the request and review the reply. **Fill YES** also needs a separate Send.
-- Bodo, Dogri, Kashmiri, Konkani, Maithili, Manipuri, Sanskrit, Santali and Sindhi have guided controls and a calendar preference only. Free-form speech, general translation, all dialects and arbitrary code-switching are outside coverage. If a request is unclear, select a date and slot or switch to English. The local phrase tables have no external model dependency.
+**24 text modes** include the [22 scheduled languages](https://www.mha.gov.in/sites/default/files/Eighth_Schedule.pdf) plus English and Hinglish. The picker groups them by coverage.
+
+- English, Hindi, Hinglish and Tamil are the four primary paths.
+- Gujarati, Bengali, Marathi, Telugu, Kannada, Malayalam, Punjabi, Odia, Urdu, Assamese and Nepali use delivery-specific vocabulary.
+- Bodo, Dogri, Kashmiri, Konkani, Maithili, Manipuri, Sanskrit, Santali and Sindhi are marked **Limited**. They accept typed delivery phrases in the tested scripts. Wording and transliteration need fluent-speaker review, particularly for less common scripts and variants.
+
+Try a date plus a slot, for example “કાલે સાંજે”, “श्वः सायम्” or “गाबोन बेलासि” when tomorrow is eligible. The [slot fixtures](tests/regional.test.ts) include one Romanized example per regional language, native confirmations, uncertainty or negation and opt-out. [Workflow fixtures](tests/preferences.test.ts) cover typed return and payment-link requests, negation and address corrections. Enter addresses as house number and street, landmark, six-digit PIN separated by commas. The current city is retained. Only a separate affirmative after a valid proposal can confirm it. **STOP** or a recognized local opt-out stops messages immediately.
+
+This is scripted delivery dialogue. Some operational and safety text stays in English. Free-form translation, every dialect and arbitrary code-switching are outside scope. If clarification repeats, select a language and use the date and slot buttons. **Calendar language** changes browser date formatting only. ISO dates always remain visible and **Fill YES** still requires Send. No external model receives customer text.
 
 ## Grading interface
 
@@ -64,7 +69,7 @@ The message endpoint waits for any write and bounded verification. An uncertain 
 | --- | --- | --- |
 | M1 discovery | [Workflow, outcomes, risks and scope](docs/discovery.md) | Targets need real pilot data |
 | M2 integration | Complete paginated scans, persistent event and key scope, rolling rate budget, Retry-After and bounded retries | One server instance. Hidden grader untested |
-| M3 multilingual | Five reasons in four primary modes, 11 additional scripted slot languages, confirmation, serviceability, one reminder and handoff | Scripted vocabulary and a small local intent model. No general translator |
+| M3 multilingual | Five reasons, optional first-chat picker, four primary and 20 regional phrase sets, confirmation, serviceability, one reminder and handoff | Scripted vocabulary and a small local intent model. No general translator |
 | M4 write-back | Independent timeline checks for slot, address, payment link, RTO and opt-out. Lost-success tests on every action | Pending cases require review. No blind replay |
 | M5 ops | Live inbox, explainable Rescue Priority Queue, filters, transcripts, timeline, lease-based takeover, defined metrics | Demo authorization and proxy outcomes. No real staff directory |
 | M6 safety | Suppression across restarts, local redaction, no external AI calls, policy checks | Synthetic use only. No guarantee for arbitrary personal text |
@@ -101,7 +106,13 @@ Remove-Item Env:CHECK_INBOX_SYNC
 
 The optional button test needs a stable feed and expects zero additions on replay. For a restart replay, stop the server, start it again and repeat the one-shot command. Reopening the same event must reuse its chat. The 300-case optional harness, voice and per-brand configuration are outside this mandatory build.
 
-## Test evidence · 26 December 2026
+## Language preference checks · 26 December 2026
+
+- Typecheck, production build and 75 local tests in nine files passed. Each of 24 modes exercised typed return, payment-link and structured address workflows with a simulated TMS. No TMS request occurred on preference changes, including changes during a pending proposal.
+- In private Edge with simulated data, all 24 options fit a 360-pixel viewport. An auto-detected Bodo slot survived a switch to Urdu and a reload. A negative reply invalidated the proposal. A later affirmative caused zero operations. A separate restart check retained Bengali, one reminder, handoff and STOP suppression.
+- The browser uses a separate preference request. On the final build the exact grader routes passed in English, Hindi, Hinglish, Tamil, Sanskrit, Gujarati and Manipuri. Each simulated case had zero bookings before confirmation and after an uncertain reply followed by a stale yes, then one after confirmation and still one after a duplicate. These tests used synthetic local fixtures. The hosted provisioning failure documented below remains unresolved.
+
+## Earlier evidence before the language picker · 26 December 2026
 
 - Typecheck, 40 tests across eight files and production build passed. The native-script fixtures test the 11 added languages with mixed and Romanized examples, Sunday rejection, uncertainty, stale and duplicate confirmations and opt-out. These are example-based checks without independent linguistic review.
 - A private local TMS simulation supplied synthetic data for the original booking and grader checks (3), other outcomes (4), inbox (3), Hindi and Gujarati preview (2), restart and production rehearsal. The rehearsal replayed 101 rows across restarts and verified one reminder. The simulation was restricted to test processes and is excluded from the release. The normal live commands above require the hosted sandbox.
@@ -139,6 +150,7 @@ The optional button test needs a stable feed and expects zero additions on repla
 | OpenAI Codex · Railway preparation | Added the Railway launch mode, private preflight, database health probe and runbook. Validated the schema and exercised the production build on Windows. No Linux container or hosted service was started. |
 | OpenAI Codex · priority and languages | Designed and coded the priority rules, queue, regional phrase tables, guided calendar, tests and documentation. Built a private test simulation during a sandbox outage. Diagnosed a nullable language preference on the hosted feed and checked pending behavior. No human translation review or hosted success is claimed for this revision. |
 | OpenAI Codex · release recheck | Read the pending synthetic shipment and open NDR without retrying the write. Bounded provisioning to one failed tenant request. Rechecked the local browser, tests, history, deployment guards and language counts. Documented the distinction between historical hosted evidence and this build. |
+| OpenAI Codex · language picker and workflows | Implemented and tested the per-chat preference, mobile controls, additional typed phrase sets, numeric normalization, workflow templates and tests. Used isolated local simulations. Preserved the saved conversation and its pending operation. No native-speaker validation or new hosted success is claimed. |
 | Runtime | The local classifier uses a small hand-authored vocabulary and examples for clarification only. Deterministic code controls writes. No third-party model is invoked. |
 
 The first local commit records the previously tested baseline on the actual date Git was initialized. No backdating or credit for work Joseph has not performed. Update this log after personal review. Read [the walkthrough](docs/walkthrough.md) before making any submission statement.

@@ -1,4 +1,12 @@
-import { regional, regionalYes, uncertain, unknownScript, type Regional } from './regional';
+import {
+  regional,
+  regionalIntent,
+  regionalYes,
+  uncertain,
+  unknownScript,
+  type Regional,
+} from './regional';
+import type { Preference } from './languages';
 import { blocked, contactOf, redact, features, clarify } from './safety';
 import {
   say,
@@ -163,6 +171,23 @@ export function authorize(chat: Chat, key?: string) {
   if (key !== undefined && scope(key) !== chat.tenant)
     throw new SafeError('Unknown demo conversation.');
 }
+// UI setting only. No message, proposal transition, reconciliation or TMS client.
+export async function chooseLanguage(id: string, key: string, preference: Preference | 'auto') {
+  return exclusive(id, async () => {
+    const { chat } = await load(id);
+    authorize(chat, key);
+    if (chat.closed || (await blocked(chat))) throw new SafeError('Messaging closed.');
+    if (preference === 'auto') {
+      delete chat.preference;
+      chat.lang = 'en';
+    } else {
+      chat.preference = preference;
+      chat.lang = preference;
+    }
+    await save({ chat });
+  });
+}
+
 function clear(c: Chat) {
   delete c.proposal;
   delete c.change;
@@ -247,7 +272,8 @@ async function commit(data: RecordData, api: Client, l: Lang) {
 async function converse(data: RecordData, api: Client, t: string) {
   const c = data.chat;
   const previous = c.lang || 'hinglish';
-  const l = (c.lang = detect(t, previous));
+  if (c.preference && /^english$/i.test(t.trim())) c.preference = 'en';
+  const l = (c.lang = c.preference ?? detect(t, previous));
   const reply = (msg: string) => message(c, 'agent', msg);
   if (stopRequested(t)) {
     c.stopped = true;
@@ -282,26 +308,26 @@ async function converse(data: RecordData, api: Client, t: string) {
     clear(c);
     return reply(say(l, 'promise'));
   }
-  if (c.proposal && regionalYes(t, previous)) return commit(data, api, previous);
-  if (confirmation(t) && (c.proposal || c.change)) return commit(data, api, l);
+  if ((c.proposal || c.change) && regionalYes(t, previous)) return commit(data, api, previous);
+  if (
+    (confirmation(t) || (previous === 'ta' && /^(aamaam|aama sari)$/i.test(t.trim()))) &&
+    (c.proposal || c.change)
+  )
+    return commit(data, api, l);
   clear(c);
   if (!regional(l) && unknownScript(t))
     return reply(
       'Please choose an eligible date and slot below, or use YYYY-MM-DD morning, afternoon or evening. Nothing changed.',
     );
-  if (regional(l)) {
-    const choice = slotDecision(t, new Date(), l);
-    if (choice.kind !== 'propose') return reply(dateHelp(l) + ' · Type English to switch.');
-    c.proposal = choice.choice;
-    return reply(displaySlot(l, c.proposal) + ' · ' + say(l, 'ask') + ' ' + say(l, 'confirm'));
-  }
+  const intent = regional(l) ? regionalIntent(l, t) : undefined;
+  if (intent === 'no') return reply(opener(l, c.reason || 'CUSTOMER_NOT_REACHABLE'));
   if (uncertain(t) && !(online(t) && !uncertain(t.replace(/[?؟]/g, ''))))
     return reply(say(l, 'slot'));
-  if (refused(t)) {
+  if (regional(l) ? intent === 'return' : refused(t)) {
     c.change = 'rto';
     return reply(say(l, 'return') + ' ' + say(l, 'confirm'));
   }
-  if (online(t) && c.reason === 'COD_NOT_READY') {
+  if ((regional(l) ? intent === 'link' : online(t)) && c.reason === 'COD_NOT_READY') {
     const current = await api.get(c.awb);
     if (current.payment_mode !== 'COD') return reply(say(l, 'pending'));
     c.change = 'payment-mode';
@@ -310,10 +336,14 @@ async function converse(data: RecordData, api: Client, t: string) {
   const decision = slotDecision(t, new Date(), l);
   if (decision.kind === 'propose') {
     c.proposal = decision.choice;
-    return reply(say(l, 'ask') + ' ' + displaySlot(l, c.proposal) + '? ' + say(l, 'confirm'));
+    return reply(
+      regional(l)
+        ? displaySlot(l, c.proposal) + ' · ' + say(l, 'ask') + ' ' + say(l, 'confirm')
+        : say(l, 'ask') + ' ' + displaySlot(l, c.proposal) + '? ' + say(l, 'confirm'),
+    );
   }
   if (decision.reply.includes('Sunday')) return reply(dateHelp(l));
-  if (c.reason === 'ADDRESS_ISSUE' && /\d|landmark|near |पास|அருகில்/i.test(t)) {
+  if (c.reason === 'ADDRESS_ISSUE' && /\p{Nd}|landmark|near |पास|அருகில்/iu.test(t)) {
     const d = parseAddress(t, c.draft ? JSON.parse(unseal(c.draft)) : {});
     const same = /same pin|same pincode|वही पिन|அதே அஞ்சல்/i.test(t);
     if (!d.city || same) {
@@ -327,6 +357,12 @@ async function converse(data: RecordData, api: Client, t: string) {
     c.change = 'address';
     return reply(say(l, 'addressCheck') + ' ••••' + d.pincode.slice(-2) + '? ' + say(l, 'confirm'));
   }
+  if (regional(l))
+    return reply(
+      ['CUSTOMER_NOT_REACHABLE', 'FUTURE_DELIVERY_REQUESTED'].includes(c.reason || '')
+        ? dateHelp(l)
+        : opener(l, c.reason || 'CUSTOMER_NOT_REACHABLE'),
+    );
   const hint = clarify(features(t));
   reply(hint === 'slot' ? say(l, 'slot') : opener(l, c.reason || 'CUSTOMER_NOT_REACHABLE'));
 }
@@ -386,6 +422,7 @@ export async function view(id: string, key: string, refresh = false) {
       closed: chat.closed,
       reason: chat.reason,
       lang: chat.lang,
+      preference: chat.preference,
       change: chat.change,
       optOut: chat.optOut?.state,
       reminderAt: chat.reminderAt,

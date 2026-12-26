@@ -15,7 +15,10 @@ test('Clean Edge context, future delivery in Hindi, protected desk and browser v
     await page.getByRole('button', { name: 'Send' }).click();
     await expect(message).toHaveValue('');
   }
+  const preference = page.locator('#conversation-language');
+  await expect(preference).toHaveValue('auto');
   await send(date + ' सुबह');
+  await expect(preference).toHaveValue('auto');
   await expect(page.locator('aside')).toContainText('Awaiting confirmation');
   await send('हाँ, सही है');
   await expect(page.locator('aside')).toContainText('Verified');
@@ -58,6 +61,38 @@ test('Gujarati guided slot, ambiguity clears confirmation, mobile calendar and t
   };
   const dateButton = page.locator('aside .outline').last();
   const date = await dateButton.innerText();
+  const picker = page.locator('#conversation-language');
+  await expect(page.locator('.conversation').locator('select, button, input').first()).toHaveId(
+    'conversation-language',
+  );
+  await expect(page.getByLabel('Which language would you like?')).toBeVisible();
+  await expect(picker.locator('option')).toHaveCount(25);
+  await expect(picker.locator('option[value="sa"]')).toContainText('संस्कृतम् · Sanskrit');
+  const choose = async (code: string) => {
+    const updated = page.waitForResponse(
+      (r) => r.request().method() === 'PATCH' && r.url().endsWith('/api/chat'),
+    );
+    await picker.selectOption(code);
+    expect((await updated).status()).toBe(200);
+    await expect(picker).toHaveValue(code);
+    await expect(picker).toBeEnabled();
+  };
+  await choose('sa');
+  await expect(page.locator('.languageHelp')).toContainText('वितरण');
+  await expect(page.locator('.thread article')).toHaveCount(1);
+  await expect(page.getByLabel('Change language')).toBeVisible();
+  await page.reload();
+  await expect(picker).toHaveValue('sa');
+  await send(date + ' सायम्');
+  await expect(page.locator('.thread .agent').last()).toContainText(date + ' · सायम्');
+  await message.fill('કદાચ');
+  await choose('gu');
+  await expect(message).toHaveValue('કદાચ');
+  await expect(page.locator('.thread article')).toHaveCount(3);
+  await expect(page.locator('aside')).toContainText('Awaiting confirmation');
+  await expect(page.locator('aside')).toContainText(date + ' · સાંજે');
+  await send('કદાચ');
+  await expect(page.locator('aside')).toContainText('No write');
   await page.locator('.calendar summary').click();
   const menu = page.getByLabel('Calendar language');
   await expect(menu.locator('option')).toHaveCount(23);

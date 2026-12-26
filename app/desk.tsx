@@ -3,7 +3,8 @@ import { useEffect, useState, useRef, type FormEvent } from 'react';
 import { Samples } from './samples';
 import { Controls, History } from './ops/controls';
 import type { View } from '../lib/engine';
-import { displaySlot } from '../lib/dialogue';
+import { choices, labels, limited, primary } from '../lib/languages';
+import { displaySlot, opener } from '../lib/dialogue';
 import { regional, nativeSlot } from '../lib/regional';
 
 function time(at: string) {
@@ -29,7 +30,15 @@ export default function Desk({
   const [awb, setAwb] = useState(initial);
   const [chat, setChat] = useState<View>();
   const [text, setText] = useState('');
-  const [calendar, setCalendar] = useState('');
+  const [calendarOverride, setCalendar] = useState<string>();
+  const calendar =
+    calendarOverride ??
+    (chat?.preference === 'hinglish'
+      ? 'hi'
+      : chat?.preference === 'en'
+        ? ''
+        : chat?.preference || '');
+  const generation = useRef(0);
   const dayLabel = (d: string) =>
     calendar
       ? new Intl.DateTimeFormat(calendar, {
@@ -79,14 +88,41 @@ export default function Desk({
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [chat?.messages.length, chat?.id]);
+  async function selectLanguage(language: string) {
+    if (!chat || busy || sending.current) return;
+    generation.current++;
+    sending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: chat.id, language }),
+      });
+      if (!response.ok) throw new Error();
+      const updated: View = await response.json();
+      setChat(updated);
+      setCalendar(undefined);
+    } catch {
+      setError('Could not save your language. Refresh to check your choice.');
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
   async function refreshLocal() {
-    if (!chat?.id) return;
+    if (!chat?.id || sending.current) return;
+    const current = generation.current;
     try {
       const r = await fetch('/api/chat?id=' + chat.id, { cache: 'no-store' });
       if (!r.ok) return;
       const updated: View = await r.json();
       setChat((old) =>
-        old && old.id === updated.id && old.messages.length <= updated.messages.length
+        current === generation.current &&
+        old &&
+        old.id === updated.id &&
+        old.messages.length <= updated.messages.length
           ? { ...updated, remote: old.remote }
           : old,
       );
@@ -103,6 +139,7 @@ export default function Desk({
     e.preventDefault();
     if (busy || sending.current) return;
     sending.current = true;
+    generation.current++;
     if (chat && (pending.current?.id !== chat.id || pending.current.text !== text))
       pending.current = { id: chat.id, text, requestId: crypto.randomUUID() };
     void request(chat ? pending.current! : { awb }).finally(() => {
@@ -203,6 +240,63 @@ export default function Desk({
                       Dellivery <small role="status">{owner}</small>
                     </div>
                   </div>
+                  {!ops && !chat.closed && !chat.stopped && (
+                    <div className="languagePicker">
+                      <label htmlFor="conversation-language">
+                        {chat.preference ? 'Change language' : 'Which language would you like?'}
+                      </label>
+                      <select
+                        id="conversation-language"
+                        aria-describedby="language-hint"
+                        disabled={busy}
+                        value={chat.preference ?? 'auto'}
+                        onChange={(e) => void selectLanguage(e.target.value)}
+                      >
+                        <option value="auto">Auto-detect · just start typing</option>
+                        {[
+                          { name: 'Main languages', codes: primary },
+                          {
+                            name: 'Delivery phrases',
+                            codes: choices.slice(4).filter((c) => !limited.includes(c)),
+                          },
+                          {
+                            name: 'Limited delivery phrases',
+                            codes: choices.filter((c) => limited.includes(c)),
+                          },
+                        ].map((g) => (
+                          <optgroup key={g.name} label={g.name}>
+                            {g.codes.map((c) => (
+                              <option key={c} value={c}>
+                                {labels[c]}
+                                {limited.includes(c) ? ' · Limited' : ''}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                      <small id="language-hint" role="status">
+                        {!chat.preference
+                          ? 'Optional · Type a message in your language or choose one above.'
+                          : paused
+                            ? 'Language saved. The desk is handling your messages.'
+                            : limited.includes(chat.preference)
+                              ? 'Limited phrases · Use the date and time buttons if needed. STOP ends messages.'
+                              : 'Saved for this chat. Changing language never sends a message.'}
+                      </small>
+                      {chat.preference &&
+                        !paused &&
+                        chat.messages.length === 1 &&
+                        opener(chat.preference, chat.reason || '') !== chat.messages[0].text && (
+                          <div
+                            className="languageHelp"
+                            dir="auto"
+                            lang={chat.preference === 'hinglish' ? 'hi-Latn' : chat.preference}
+                          >
+                            {opener(chat.preference, chat.reason || '')}
+                          </div>
+                        )}
+                    </div>
+                  )}
                   <div className="thread" aria-live="polite" ref={box}>
                     {chat.messages.map((m, i) => (
                       <article key={i} className={m.who} dir="auto">
@@ -275,34 +369,13 @@ export default function Desk({
                             onChange={(e) => setCalendar(e.target.value)}
                           >
                             <option value="">ISO dates</option>
-                            {Object.entries({
-                              as: 'অসমীয়া',
-                              bn: 'বাংলা',
-                              brx: 'बड़ो',
-                              doi: 'डोगरी',
-                              gu: 'ગુજરાતી',
-                              hi: 'हिन्दी',
-                              kn: 'ಕನ್ನಡ',
-                              ks: 'کٲشُر',
-                              kok: 'कोंकणी',
-                              mai: 'मैथिली',
-                              ml: 'മലയാളം',
-                              mni: 'মৈতৈলোন্',
-                              mr: 'मराठी',
-                              ne: 'नेपाली',
-                              or: 'ଓଡ଼ିଆ',
-                              pa: 'ਪੰਜਾਬੀ',
-                              sa: 'संस्कृतम्',
-                              sat: 'ᱥᱟᱱᱛᱟᱲᱤ',
-                              sd: 'سنڌي',
-                              ta: 'தமிழ்',
-                              te: 'తెలుగు',
-                              ur: 'اردو',
-                            }).map(([code, label]) => (
-                              <option key={code} value={code}>
-                                {label}
-                              </option>
-                            ))}
+                            {choices
+                              .filter((c) => c !== 'en' && c !== 'hinglish')
+                              .map((code) => (
+                                <option key={code} value={code}>
+                                  {labels[code]}
+                                </option>
+                              ))}
                           </select>
                           <small>Calendar only. If unavailable, use ISO dates.</small>
                         </details>

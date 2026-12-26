@@ -32,6 +32,7 @@ lib/engine.ts
 lib/http.ts
 lib/inbox.ts
 lib/jobs.ts
+lib/languages.ts
 lib/ops.ts
 lib/policy.ts
 lib/priority.ts
@@ -57,6 +58,7 @@ tests/inbox.test.ts
 tests/jobs.test.ts
 tests/ops.test.ts
 tests/outcomes.live.ts
+tests/preferences.test.ts
 tests/preview.live.ts
 tests/priority.test.ts
 tests/reattempt.spec.ts

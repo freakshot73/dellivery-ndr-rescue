@@ -187,6 +187,46 @@ time {
   color: #d3e7e2;
   font-weight: 400;
 }
+.languagePicker {
+  padding: 14px 20px;
+  color: #0b5147;
+  background: #f5fbf7;
+  border-bottom: 1px solid #c8ded3;
+}
+.languagePicker select {
+  display: block;
+  margin: 5px 0;
+  color: #103b33;
+  background: white;
+  border: 1px solid #81ad9d;
+  border-radius: 9px;
+  padding: 10px;
+  font: inherit;
+  min-height: 44px;
+  width: 100%;
+}
+.languagePicker select:focus-visible {
+  outline: 3px solid #116d59;
+  outline-offset: 2px;
+}
+.languageHelp {
+  margin-top: 8px;
+  font-weight: 600;
+}
+.languagePicker + .thread {
+  height: clamp(195px, 33vh, 410px);
+}
+@media (max-width: 760px) {
+  .columns > div {
+    min-width: 0;
+  }
+  .languagePicker {
+    padding: 10px 12px;
+  }
+  .languagePicker + .thread {
+    height: clamp(148px, 25svh, 260px);
+  }
+}
 .thread {
   height: clamp(305px, 48vh, 600px);
   background-color: #e8eee9;

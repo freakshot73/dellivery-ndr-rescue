@@ -60,11 +60,13 @@ Intake alone never creates a chat or writes back. With automatic polling on, a s
 | rto | RTO_CONFIRMED status and event with echoed unique reason |
 | opt-out | CUSTOMER_OPTED_OUT and opted_out true |
 
-## Regional slot handling
+## Language selection and typed delivery requests
 
 The browser and grader use the same engine. A null or missing language preference falls back to Hinglish. For regional demo cases the server requests a documented English sandbox fixture, then applies the selected language locally. No regional codes or extra fields go to the TMS. The evaluator contract stays unchanged.
 
-`lib/regional.ts` normalizes Unicode and matches a small phrase list. It uses the current language to resolve ties and avoids identifying a language from shared words alone. The regional parser maps recognized tokens to the existing date policy. Unknown tokens, conflicting slots and invalid dates yield clarification. An uncertain reply clears the current proposal. A localized yes is accepted only for a saved slot proposal in that language. STOP precedes ownership and proposal handling. Date buttons, calendar labels and the confirmation shortcut cannot call a write route. The existing local classifier can suggest clarification only.
+The first customer control can send a same-origin `PATCH /api/chat` containing only a conversation ID and language code. The server validates the allowlist and tenant under the conversation lock. It saves a preference and reply language in the existing chat JSON. No transcript turn, model invocation, TMS request or operation update occurs. The message composer keeps unsent text. The selected prompt is view-only. Automatic refresh discards stale reads across a local change. Choosing Auto-detect removes the override. Graders never need the picker.
+
+`lib/regional.ts` matches normalized phrases for slots, returns, payment links, negatives, affirmative replies and STOP. The picker resolves shared words and pins the reply language. Some spelling and script variants require explicit selection. Native decimal digits are normalized for dates and structured addresses. The original masking and encryption rules still apply. The shared engine reuses the IST policy, PIN validation and independent write verification. Unclear input clears a proposal and asks for clarification. STOP takes precedence over ownership. Language changes do not release the desk or authorize a write.
 
 ## Rescue Priority Queue
 

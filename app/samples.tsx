@@ -77,7 +77,7 @@ export function Samples() {
       </label>
       {slots && (
         <small style={{ color: '#def1ed' }}>
-          11 more languages for date, slot, confirmation and STOP. Other requests can use English.
+          Choose or change your language inside the chat. You can also just type.
         </small>
       )}
       <button onClick={create} disabled={busy}>

@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import type { Action, Lang } from './dialogue';
 import type { Choice } from './policy';
+import type { Preference } from './languages';
 import type { Payload } from './tms';
 
 export type Message = { who: 'agent' | 'customer' | 'ops'; text: string; at: string };
@@ -21,6 +22,7 @@ export type Chat = {
   stopped?: boolean;
   reason?: string;
   lang?: Lang;
+  preference?: Preference;
   draft?: string;
   change?: 'address' | 'payment-mode' | 'rto';
   optOut?: Operation;
