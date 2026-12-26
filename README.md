@@ -32,11 +32,15 @@ For the already installed and built copy, just run `npm.cmd run start:poll`. Sto
 
 The first run provisions a disposable tenant and encryption key if missing. Windows DPAPI protects local launcher credentials. OneDrive can sync files, including ignored ones. Keep the working tree private. Never distribute it wholesale. The portable production host uses separately injected credentials and a stable private disk. See [.env.example](.env.example) for the variable names and [RELEASE.md](RELEASE.md) for the two launch paths.
 
+**If the sandbox returns HTTP 500**, keep the saved demo and its data directory. An existing server can show saved transcripts and the last complete inbox. For a read-only walkthrough, inspect the priority groups in Ops without creating a case. A fresh Windows setup needs successful tenant and example provisioning. For a pending operation, check that same shipment’s independent timeline and do not repeat the write. Use a different disposable fixture for a future test.
+
 ## Rescue Priority Queue
 
 In **Ops inbox**, select **Rescue Priority Queue**. Check pending TMS writes first. The next groups flag desk work, outstanding confirmations or reminders, and unopened cases to review. Each row explains the reason and the next step. Switch to **All events** to inspect verified, stopped, closed and unsupported cases. Searching or changing groups only changes the view. For pending writes, compare the saved operation with the independent timeline. Never send it again to clear the queue.
 
 ## Language coverage
+
+For re-attempts the demo offers **15 chat modes**. Of the [22 scheduled languages](https://www.mha.gov.in/sites/default/files/Eighth_Schedule.pdf), **13** have native-script slot examples in tests (Hindi and Tamil plus the 11 below) and **9** have guided controls only. English and Hinglish are two additional modes outside that count. Browser date localization is independent of conversation support.
 
 - English, Hindi, Hinglish and Tamil remain the primary scripted paths across five reasons.
 - Gujarati, Bengali, Marathi, Telugu, Kannada, Malayalam, Punjabi, Odia, Urdu, Assamese and Nepali have tested phrases for re-attempts. For unreachable or later-delivery cases, choose a chat language or send a supported native date and slot. A small set of Romanized and mixed expressions works too. The date uses ISO digits and IST. An exact confirmation must follow a valid proposal. Type **English** to switch for other requests. Use **STOP** or a supported local opt-out phrase.
@@ -104,6 +108,12 @@ The optional button test needs a stable feed and expects zero additions on repla
 - Edge checked the original saved chat (11 turns before and after reload), mobile priority filters, a Gujarati confirmation, a Telugu ambiguity that stayed cleared after restart and all 22 calendar options. This browser localized 13 date labels and retained ISO dates for all 22.
 - **Hosted check incomplete.** New sandbox tenants and case creation returned HTTP 500. An existing disposable feed exposed a null language preference. After a parser fix the exact grader endpoints opened that case and returned a Gujarati proposal for 28 December evening IST. Zero bookings before confirmation. The TMS write returned HTTP 500 and the independent read still showed zero bookings. Ops displayed pending and advised against resending. No retry. A later feed read failed, then recovered. On a second disposable hosted shipment Edge showed a Telugu proposal and cleared it after uncertainty. A late affirmative left zero local operations and zero remote bookings. Recheck with a distinct disposable fixture when service recovers. Earlier hosted passes below belong to the earlier release.
 
+### Release recheck · 26 December
+
+- Matched the saved pending operation to its disposable tenant and shipment. Read-only shipment and NDR lookups both returned 200. The shipment still showed NDR, no next attempt and zero reschedule events. One NDR was open. The original write was never repeated. The cause of the HTTP 500 remains unknown.
+- One new tenant request returned HTTP 500. The recheck stopped before creating a shipment, calling the grader or confirming anything. The **7/7 hosted pass is historical**. The December 26 candidate changed the shared conversation engine and TMS parser. Its seven corresponding regression checks used simulated TMS responses. Fresh hosted success remains unverified.
+- Local recheck on `6a29970` passed typecheck and all 40 tests. Edge verified 15 slot modes, four address modes, 22 calendar options, 11 preserved messages, the mobile queue, HTTP 200 health and both grading routes disabled. The Railway launcher accepted the intended dry-run configuration and rejected nine invalid configurations. This did not test Linux or a hosted volume.
+
 ## Test evidence · 21 December 2026
 
 - TypeScript, production build and 24 offline tests passed. They cover IST boundaries, language parsing, no-write guards, PIN repair, suppression, overlapping reminder runs, tenant isolation, pagination, rate limits, leases and metrics. 429, 503 and inconclusive writes have controlled tests.
@@ -128,6 +138,7 @@ The optional button test needs a stable feed and expects zero additions on repla
 | OpenAI Codex · release checks | Added the production rehearsal and expanded the Git scan. Diagnosed an HTTP 429 during shared-key testing, spaced independent fixture reads and retested. Added a persisted rotation for uncontactable events and an offline regression. Restricted build tracing to the project and prepared the VM runbook without deploying. |
 | OpenAI Codex · Railway preparation | Added the Railway launch mode, private preflight, database health probe and runbook. Validated the schema and exercised the production build on Windows. No Linux container or hosted service was started. |
 | OpenAI Codex · priority and languages | Designed and coded the priority rules, queue, regional phrase tables, guided calendar, tests and documentation. Built a private test simulation during a sandbox outage. Diagnosed a nullable language preference on the hosted feed and checked pending behavior. No human translation review or hosted success is claimed for this revision. |
+| OpenAI Codex · release recheck | Read the pending synthetic shipment and open NDR without retrying the write. Bounded provisioning to one failed tenant request. Rechecked the local browser, tests, history, deployment guards and language counts. Documented the distinction between historical hosted evidence and this build. |
 | Runtime | The local classifier uses a small hand-authored vocabulary and examples for clarification only. Deterministic code controls writes. No third-party model is invoked. |
 
 The first local commit records the previously tested baseline on the actual date Git was initialized. No backdating or credit for work Joseph has not performed. Update this log after personal review. Read [the walkthrough](docs/walkthrough.md) before making any submission statement.
