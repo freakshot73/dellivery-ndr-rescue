@@ -34,6 +34,8 @@ lib/inbox.ts
 lib/jobs.ts
 lib/ops.ts
 lib/policy.ts
+lib/priority.ts
+lib/regional.ts
 lib/safety.ts
 lib/tms.ts
 next.config.mjs
@@ -56,8 +58,10 @@ tests/jobs.test.ts
 tests/ops.test.ts
 tests/outcomes.live.ts
 tests/preview.live.ts
+tests/priority.test.ts
 tests/reattempt.spec.ts
 tests/reattempt.test.ts
 tests/recovery.test.ts
+tests/regional.test.ts
 tsconfig.json
 vitest.config.ts

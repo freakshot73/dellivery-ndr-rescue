@@ -33,4 +33,59 @@ test('Clean Edge context, future delivery in Hindi, protected desk and browser v
   await expect(page.getByText(/Auto sync on/)).toBeVisible();
   await expect(page.getByText(/Last completed/)).toBeVisible({ timeout: 200000 });
   await expect(page.locator('.metrics')).toContainText('Resolved');
+  await page.getByLabel('Status').selectOption('verified');
+  await expect(page.locator('tbody')).toContainText('TMS · reattempt · verified');
+  await page.getByRole('button', { name: /Rescue Priority Queue/ }).click();
+  await expect(page.locator('.blank')).toContainText('No actionable cases');
+});
+
+test('Gujarati guided slot, ambiguity clears confirmation, mobile calendar and timeline', async ({
+  page,
+}) => {
+  test.setTimeout(240000);
+  // The previous case and background reader share this sandbox minute.
+  await new Promise((resolve) => setTimeout(resolve, 61000));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByLabel('Chat language').selectOption('gu');
+  await page.getByRole('button', { name: 'Start demo chat →' }).click();
+  await expect(page.locator('.thread')).toContainText('ડિલિવરી');
+  const message = page.getByLabel('Message', { exact: true });
+  const send = async (text: string) => {
+    await message.fill(text);
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(message).toHaveValue('');
+  };
+  const dateButton = page.locator('aside .outline').last();
+  const date = await dateButton.innerText();
+  await page.locator('.calendar summary').click();
+  const menu = page.getByLabel('Calendar language');
+  await expect(menu.locator('option')).toHaveCount(23);
+  await menu.selectOption('gu');
+  await expect(dateButton).toContainText(date);
+  await dateButton.click();
+  await page.locator('.slotChoices button').last().click();
+  await expect(message).toHaveValue(date + ' evening');
+  await expect(page.locator('aside')).toContainText('No write');
+  await send(date + ' સાંજે');
+  await expect(page.locator('.thread .agent').last()).toContainText(date + ' · સાંજે (evening) IST');
+  const yes = page.getByRole('button', { name: /Fill YES/ });
+  await yes.click();
+  await expect(message).toHaveValue('YES');
+  await expect(page.locator('aside')).toContainText('Awaiting confirmation');
+  await send('કદાચ');
+  await expect(yes).toHaveCount(0);
+  await send('હા');
+  await expect(page.locator('aside')).toContainText('No write');
+  expect(await page.locator('body').evaluate((el) => el.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await send(date + ' સાંજે');
+  await expect(yes).toBeVisible();
+  await send('હા');
+  await expect(page.locator('aside')).toContainText('Verified');
+  await page.reload();
+  await expect(page.locator('aside')).toContainText('Verified');
+  await page.getByText('Open ops timeline →').click();
+  await expect(page.locator('.event').filter({ hasText: 'REATTEMPT_SCHEDULED' })).toHaveCount(1);
 });

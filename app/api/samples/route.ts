@@ -3,6 +3,7 @@ import { sameSite } from '../../../lib/ops';
 import { demo, handle } from '../../../lib/http';
 import { SafeError, tms } from '../../../lib/tms';
 import { reasons } from '../../../lib/dialogue';
+import { regionalCodes, regional } from '../../../lib/regional';
 import { start } from '../../../lib/engine';
 import { exclusive } from '../../../lib/db';
 
@@ -12,15 +13,22 @@ export async function POST(req: Request) {
     return new Response(null, { status: 403 });
   return handle(async () => {
     const { reason, language } = z
-      .object({ reason: z.enum(reasons), language: z.enum(['en', 'ta', 'hi', 'hinglish']) })
+      .object({
+        reason: z.enum(reasons),
+        language: z.enum(['en', 'ta', 'hi', 'hinglish', ...regionalCodes]),
+      })
       .strict()
       .parse(await req.json());
     const key = demo();
     return exclusive('sample', async () => {
       if (Date.now() - last < 10000) throw new SafeError('Please wait ten seconds between cases.');
       last = Date.now();
-      const fixture = await tms(key).synthetic(reason, language);
-      return { id: await start(fixture.awb, key, fixture.ndr_id) };
+      const local = regional(language) ? language : undefined;
+      if (local && !['CUSTOMER_NOT_REACHABLE', 'FUTURE_DELIVERY_REQUESTED'].includes(reason))
+        throw new SafeError('Choose a slot case for this language.');
+      // Regional languages are local chat preferences only. Use the existing English sandbox fixture.
+      const fixture = await tms(key).synthetic(reason, local ? 'en' : language);
+      return { id: await start(fixture.awb, key, fixture.ndr_id, local) };
     });
   });
 }

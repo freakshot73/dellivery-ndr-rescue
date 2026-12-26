@@ -9,7 +9,7 @@ export function redact(t: string, address = false) {
   if (address && !confirmation(t) && !stopRequested(t)) return '[Address input hidden]';
   if (/^\d{4}-\d{2}-\d{2} (subah|dopahar|shaam|morning|afternoon|evening)$/i.test(t)) return t;
   if (
-    /(?:[0-9०-९௦-௯][ .()-]*){5,}|@|https?:|bearer |(?:pin(?:code)?|house|flat|road|street|lane|landmark|address|my name|mera naam|पता|मकान|முகவரி|தெரு)\b/i.test(
+    /(?:\p{Nd}[ .()-]*){5,}|@|https?:|bearer |(?:pin(?:code)?|house|flat|road|street|lane|landmark|address|my name|mera naam|पता|मकान|முகவரி|தெரு)\b/iu.test(
       t,
     )
   )

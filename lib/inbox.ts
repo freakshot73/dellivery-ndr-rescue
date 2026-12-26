@@ -81,7 +81,17 @@ export async function poll(key: string) {
   }
 }
 
-type InboxRow = {
+export type InboxRow = {
+  write_state?: 'pending' | 'verified' | null;
+  write_at?: string | null;
+  last_at?: string | null;
+  last_actor?: string | null;
+  lease?: string | null;
+  handoff?: string | null;
+  confirmation?: boolean;
+  reminded?: boolean;
+  answered?: boolean;
+  present?: boolean;
   ndr_id: string;
   awb: string;
   reason: string;
@@ -126,7 +136,12 @@ export async function inbox(key: string) {
       coalesce(i.attempted_at,(c.body->'messages'->0->>'at')::timestamptz) AS attempted_at,c.id AS chat_id,
       c.body->'messages'->0->>'at' AS opened_at, o.body->>'verifiedAt' AS resolved_at,
       CASE WHEN o.chat_id IS NOT NULL THEN coalesce(o.body->>'kind','reattempt') END AS outcome,
-      CASE WHEN c.body->>'stopped'='true' THEN 'stopped'
+      i.present, o.body->>'state' AS write_state, o.body->>'started' AS write_at,
+      c.body->>'lease' AS lease, c.body->>'handoffAt' AS handoff,
+      c.body->'messages'->-1->>'at' AS last_at, c.body->'messages'->-1->>'who' AS last_actor,
+      c.body ?| array['proposal','change'] AS confirmation, c.body ? 'reminderAt' AS reminded,
+      c.body->'messages' @> '[{"who":"customer"}]'::jsonb AS answered,
+      CASE WHEN c.body->>'stopped'='true' OR EXISTS (SELECT 1 FROM suppressed s WHERE s.contact=c.body->>'contact') THEN 'stopped'
         WHEN c.body->>'owner' IS NOT NULL THEN 'owned'
         WHEN c.body->>'handoffAt' IS NOT NULL THEN 'handoff'
         WHEN c.body->>'closed'='true' THEN 'closed'

@@ -314,6 +314,73 @@ aside button {
 .inbox .heading {
   margin-top: 20px;
 }
+.calendar {
+  margin-bottom: 10px;
+  color: #14594e;
+}
+.calendar select {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 8px;
+  max-width: 100%;
+  margin: 8px 0;
+}
+.slotChoices {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.slotChoices button {
+  font-size: 14px;
+  width: auto;
+  padding: 9px 12px;
+  margin: 0;
+}
+.queueTabs {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 18px 20px 0;
+}
+.queueTabs button,
+.queueTabs select {
+  width: auto;
+  margin: 0;
+  font: inherit;
+  padding: 10px 14px;
+  border-radius: 10px;
+}
+.queueTabs button[aria-pressed='false'],
+.queueTabs select {
+  color: #155247;
+  background: #eff5f3;
+  border: 1px solid #d6e3df;
+}
+.priorityReason {
+  max-width: 260px;
+  line-height: 1.4;
+  color: #124c41;
+}
+.priorityReason small,
+.inbox td small {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.4;
+}
+@media (max-width: 800px) {
+  .inbox .priorityReason {
+    grid-column: 1/-1;
+    max-width: none;
+    background: #f4f8f6;
+    padding: 10px;
+    border-radius: 8px;
+  }
+  .queueTabs button,
+  .queueTabs select {
+    font-size: 14px;
+  }
+}
 .feedline,
 .counts,
 .tools,

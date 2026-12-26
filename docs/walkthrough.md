@@ -13,6 +13,17 @@ Use synthetic examples only. These are preparation notes, not a record of anyone
 
 The sample creator has a ten-second cooldown. The sandbox quota can delay reads, especially during a sync. The full restart test shortens the reminder interval to four seconds without changing normal operation.
 
+## Two-minute queue and language check
+
+1. Open **Ops inbox → Rescue Priority Queue**. Choose **Check TMS**. If empty, explain that there are no matching pending operations. On a pending case read the independent timeline and stop there. Never press confirm again to force a success.
+2. Choose **Unopened** and filter by customer unreachable. Open an eligible synthetic case or choose Gujarati under **Try a fresh case**. Leave the prefilled historical chat alone. If the sandbox cannot read or create a case, run `npm.cmd test` and explain the fixture results separately.
+3. Pick one displayed ISO date, append “સાંજે” and send. Check that the reply gives the same date and evening IST. Reply “કદાચ”, then “હા”. The first reply meant maybe, so the later yes must do nothing. Check **No write**. To try again, send the full date and slot. Only on a fresh disposable case, explicitly confirm the new proposal. Check the independent event before claiming success.
+4. Change **Calendar language**. Explain that the browser formats labels while the server validates the ISO date. Try the slot buttons and observe that nothing sends until you tap Send.
+
+**Review exercise.** In `tests/priority.test.ts`, add a fourth pending event with ID `d` and the same time as `a` in the tie test. Predict the sequence and update the expected array before running `npm.cmd test -- tests/priority.test.ts tests/regional.test.ts`. Explain why a pending write outranks an expired lease and why a late yes after uncertainty cannot book anything.
+
+**Debugging example.** A syntactically valid grader request returned 400 on a hosted case. Inspecting field types alone showed that the sandbox sent a null preferred language. An optional string accepted a missing field but rejected null. The parser now accepts both, and a regression proves the default and later language switch. A subsequent HTTP 500 on the write is a separate upstream failure. No evidence means pending.
+
 ## Explain the code in plain language
 
 - **How does it start?** The server reads all the open pages and saves one row per source event. A separate worker opens fresh local chats. The browser can close without stopping either job.

@@ -3,7 +3,8 @@ import { useEffect, useState, useRef, type FormEvent } from 'react';
 import { Samples } from './samples';
 import { Controls, History } from './ops/controls';
 import type { View } from '../lib/engine';
-import { describe } from '../lib/policy';
+import { displaySlot } from '../lib/dialogue';
+import { regional, nativeSlot } from '../lib/regional';
 
 function time(at: string) {
   return new Date(at).toLocaleString('en-IN', {
@@ -28,6 +29,16 @@ export default function Desk({
   const [awb, setAwb] = useState(initial);
   const [chat, setChat] = useState<View>();
   const [text, setText] = useState('');
+  const [calendar, setCalendar] = useState('');
+  const dayLabel = (d: string) =>
+    calendar
+      ? new Intl.DateTimeFormat(calendar, {
+          timeZone: 'Asia/Kolkata',
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+        }).format(new Date(d + 'T00:00Z'))
+      : '';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const box = useRef<HTMLDivElement>(null);
@@ -194,7 +205,7 @@ export default function Desk({
                   </div>
                   <div className="thread" aria-live="polite" ref={box}>
                     {chat.messages.map((m, i) => (
-                      <article key={i} className={m.who}>
+                      <article key={i} className={m.who} dir="auto">
                         {m.who === 'ops' && <b>Human operator · </b>}
                         {m.text}
                         <time>{time(m.at)} IST</time>
@@ -228,7 +239,7 @@ export default function Desk({
                   <p>
                     {op?.choice ||
                       (chat.proposal
-                        ? describe(chat.proposal)
+                        ? displaySlot(chat.lang || 'hinglish', chat.proposal)
                         : chat.change
                           ? 'Confirm ' + chat.change
                           : chat.stopped
@@ -256,6 +267,45 @@ export default function Desk({
                     !chat.handoffAt && (
                       <>
                         <h2>Eligible dates · IST</h2>
+                        <details className="calendar">
+                          <summary>Calendar language</summary>
+                          <select
+                            aria-label="Calendar language"
+                            value={calendar}
+                            onChange={(e) => setCalendar(e.target.value)}
+                          >
+                            <option value="">ISO dates</option>
+                            {Object.entries({
+                              as: 'অসমীয়া',
+                              bn: 'বাংলা',
+                              brx: 'बड़ो',
+                              doi: 'डोगरी',
+                              gu: 'ગુજરાતી',
+                              hi: 'हिन्दी',
+                              kn: 'ಕನ್ನಡ',
+                              ks: 'کٲشُر',
+                              kok: 'कोंकणी',
+                              mai: 'मैथिली',
+                              ml: 'മലയാളം',
+                              mni: 'মৈতৈলোন্',
+                              mr: 'मराठी',
+                              ne: 'नेपाली',
+                              or: 'ଓଡ଼ିଆ',
+                              pa: 'ਪੰਜਾਬੀ',
+                              sa: 'संस्कृतम्',
+                              sat: 'ᱥᱟᱱᱛᱟᱲᱤ',
+                              sd: 'سنڌي',
+                              ta: 'தமிழ்',
+                              te: 'తెలుగు',
+                              ur: 'اردو',
+                            }).map(([code, label]) => (
+                              <option key={code} value={code}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                          <small>Calendar only. If unavailable, use ISO dates.</small>
+                        </details>
                         {chat.dates.map((d) => (
                           <button
                             disabled={busy}
@@ -263,10 +313,37 @@ export default function Desk({
                             key={d}
                             onClick={() => setText(d + ' ')}
                           >
+                            {calendar && Intl.DateTimeFormat.supportedLocalesOf(calendar).length
+                              ? dayLabel(d) + ' · '
+                              : ''}
                             {d}
                           </button>
                         ))}
-                        <p>Subah · Dopahar · Shaam</p>
+                        <p>Choose a date, then a slot. Tap Send to review.</p>
+                        <div className="slotChoices">
+                          {(['morning', 'afternoon', 'evening'] as const).map((slot, i) => (
+                            <button
+                              key={slot}
+                              disabled={busy || !chat.dates.includes(text.slice(0, 10))}
+                              onClick={() => setText(text.slice(0, 10) + ' ' + slot)}
+                            >
+                              {['☀', '◐', '☾'][i]}{' '}
+                              {chat.lang && regional(chat.lang)
+                                ? nativeSlot(chat.lang, { date: '', slot })
+                                : slot}
+                            </button>
+                          ))}
+                        </div>
+                        {chat.proposal && (
+                          <button
+                            className="outline"
+                            title="Fills YES. Tap Send to confirm."
+                            disabled={busy || !!text}
+                            onClick={() => setText('YES')}
+                          >
+                            Fill YES · {displaySlot(chat.lang || 'hinglish', chat.proposal)}
+                          </button>
+                        )}
                       </>
                     )}
                   {!ops && <a href={'/ops?id=' + chat.id}>Open ops timeline →</a>}

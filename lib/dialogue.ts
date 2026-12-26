@@ -1,6 +1,16 @@
 import { decide, describe, options, type Choice } from './policy';
 
-export type Lang = 'en' | 'hi' | 'hinglish' | 'ta';
+import {
+  identify,
+  regional,
+  regionalStop,
+  regionalText,
+  nativeSlot,
+  localSlot,
+  uncertain,
+  type Regional,
+} from './regional';
+export type Lang = 'en' | 'hi' | 'hinglish' | 'ta' | Regional;
 export type Action = 'reattempt' | 'address' | 'payment-mode' | 'rto' | 'opt-out';
 export const reasons = [
   'CUSTOMER_NOT_REACHABLE',
@@ -9,7 +19,9 @@ export const reasons = [
   'COD_NOT_READY',
   'CUSTOMER_REFUSED',
 ];
-export function language(value?: string): Lang {
+export function language(value?: string | null): Lang {
+  const code = value?.toLowerCase() || '';
+  if (regional(code)) return code;
   return (
     (
       {
@@ -25,6 +37,15 @@ export function language(value?: string): Lang {
   );
 }
 export function detect(input: string, current: Lang): Lang {
+  const local = identify(input, current);
+  if (local) return local;
+  if (/^english$/i.test(input.trim())) return 'en';
+  if (
+    regional(current) &&
+    !/[\u0900-\u097F\u0B80-\u0BFF]/.test(input) &&
+    !/^kal shaam$/i.test(input.trim())
+  )
+    return current;
   if (/[\u0900-\u097F]/.test(input)) return 'hi';
   if (/[\u0B80-\u0BFF]/.test(input)) return 'ta';
   if (
@@ -176,9 +197,15 @@ const text = {
   ],
 };
 export function say(lang: Lang, key: keyof typeof text) {
+  if (regional(lang)) {
+    const phrases: Partial<Record<keyof typeof text, string>> = regionalText(lang);
+    return phrases[key] || text[key][0];
+  }
   return text[key][['en', 'hi', 'hinglish', 'ta'].indexOf(lang)];
 }
 export function opener(l: Lang, reason: string) {
+  if (regional(l) && ['CUSTOMER_NOT_REACHABLE', 'FUTURE_DELIVERY_REQUESTED'].includes(reason))
+    return say(l, 'slot');
   if (reason === 'ADDRESS_ISSUE') return say(l, 'address');
   if (reason === 'COD_NOT_READY') return say(l, 'cod');
   if (reason === 'CUSTOMER_REFUSED') return say(l, 'refused');
@@ -188,6 +215,7 @@ export function opener(l: Lang, reason: string) {
 }
 export function displaySlot(l: Lang, c: Choice) {
   const index = ['morning', 'afternoon', 'evening'].indexOf(c.slot);
+  if (regional(l)) return c.date + ' · ' + nativeSlot(l, c) + ' (' + c.slot + ') IST';
   if (l === 'hinglish') return describe(c);
   return (
     c.date +
@@ -209,7 +237,10 @@ export function confirmation(input: string) {
     t,
   );
 }
-export function slotDecision(input: string, now = new Date()) {
+export function slotDecision(input: string, now = new Date(), current: Lang = 'hinglish') {
+  const code = identify(input, current) || current;
+  if (uncertain(input)) return { kind: 'ask' as const, reply: say(code, 'slot') };
+  if (regional(code)) return localSlot(code, input, now);
   const normalized = input
     .toLowerCase()
     .replace(/day after tomorrow|நாளை மறுநாள்|மறுநாள்|परसों|परसो/g, ' parso ')
@@ -221,6 +252,7 @@ export function slotDecision(input: string, now = new Date()) {
   return decide(normalized, undefined, now);
 }
 export const stopRequested = (t: string) =>
+  regionalStop(t) ||
   /^(stop(?: all| messaging me| messages| please)?|unsubscribe|opt[ -]?out|do not (?:contact|message) me|messages? band karo|संदेश बंद करें|நிறுத்து)[.!। ]*$/i.test(
     t.trim(),
   );

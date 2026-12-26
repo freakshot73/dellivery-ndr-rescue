@@ -32,6 +32,17 @@ For the already installed and built copy, just run `npm.cmd run start:poll`. Sto
 
 The first run provisions a disposable tenant and encryption key if missing. Windows DPAPI protects local launcher credentials. OneDrive can sync files, including ignored ones. Keep the working tree private. Never distribute it wholesale. The portable production host uses separately injected credentials and a stable private disk. See [.env.example](.env.example) for the variable names and [RELEASE.md](RELEASE.md) for the two launch paths.
 
+## Rescue Priority Queue
+
+In **Ops inbox**, select **Rescue Priority Queue**. Check pending TMS writes first. The next groups flag desk work, outstanding confirmations or reminders, and unopened cases to review. Each row explains the reason and the next step. Switch to **All events** to inspect verified, stopped, closed and unsupported cases. Searching or changing groups only changes the view. For pending writes, compare the saved operation with the independent timeline. Never send it again to clear the queue.
+
+## Language coverage
+
+- English, Hindi, Hinglish and Tamil remain the primary scripted paths across five reasons.
+- Gujarati, Bengali, Marathi, Telugu, Kannada, Malayalam, Punjabi, Odia, Urdu, Assamese and Nepali have tested phrases for re-attempts. For unreachable or later-delivery cases, choose a chat language or send a supported native date and slot. A small set of Romanized and mixed expressions works too. The date uses ISO digits and IST. An exact confirmation must follow a valid proposal. Type **English** to switch for other requests. Use **STOP** or a supported local opt-out phrase.
+- **Calendar language** offers all 22 scheduled languages. Localized weekday and month labels depend on browser support. ISO dates stay visible. Date and slot buttons only fill the composer. Send the request and review the reply. **Fill YES** also needs a separate Send.
+- Bodo, Dogri, Kashmiri, Konkani, Maithili, Manipuri, Sanskrit, Santali and Sindhi have guided controls and a calendar preference only. Free-form speech, general translation, all dialects and arbitrary code-switching are outside coverage. If a request is unclear, select a date and slot or switch to English. The local phrase tables have no external model dependency.
+
 ## Grading interface
 
 Disabled by default. Set `$env:EVAL_ENABLED='true'` before launching a grading session. Remove it from that shell after stopping the server with `Remove-Item Env:EVAL_ENABLED`. Never type secret values into a command line. Browser and evaluator use the same engine. There are no extra success fields.
@@ -49,9 +60,9 @@ The message endpoint waits for any write and bounded verification. An uncertain 
 | --- | --- | --- |
 | M1 discovery | [Workflow, outcomes, risks and scope](docs/discovery.md) | Targets need real pilot data |
 | M2 integration | Complete paginated scans, persistent event and key scope, rolling rate budget, Retry-After and bounded retries | One server instance. Hidden grader untested |
-| M3 multilingual | Five failure reasons, four languages, explicit confirmations, serviceability checks, polite close, one reminder and handoff | Scripted vocabulary and a small local intent model. No general translator |
+| M3 multilingual | Five reasons in four primary modes, 11 additional scripted slot languages, confirmation, serviceability, one reminder and handoff | Scripted vocabulary and a small local intent model. No general translator |
 | M4 write-back | Independent timeline checks for slot, address, payment link, RTO and opt-out. Lost-success tests on every action | Pending cases require review. No blind replay |
-| M5 ops | Live inbox, filters, transcripts, timeline, lease-based takeover, defined metrics | Demo authorization and proxy outcomes. No real staff directory |
+| M5 ops | Live inbox, explainable Rescue Priority Queue, filters, transcripts, timeline, lease-based takeover, defined metrics | Demo authorization and proxy outcomes. No real staff directory |
 | M6 safety | Suppression across restarts, local redaction, no external AI calls, policy checks | Synthetic use only. No guarantee for arbitrary personal text |
 | Engineering | Type checks, production build, regression suites, portable launch, publication scan | External HTTPS and sustained availability await approval |
 
@@ -86,6 +97,13 @@ Remove-Item Env:CHECK_INBOX_SYNC
 
 The optional button test needs a stable feed and expects zero additions on replay. For a restart replay, stop the server, start it again and repeat the one-shot command. Reopening the same event must reuse its chat. The 300-case optional harness, voice and per-brand configuration are outside this mandatory build.
 
+## Test evidence · 26 December 2026
+
+- Typecheck, 40 tests across eight files and production build passed. The native-script fixtures test the 11 added languages with mixed and Romanized examples, Sunday rejection, uncertainty, stale and duplicate confirmations and opt-out. These are example-based checks without independent linguistic review.
+- A private local TMS simulation supplied synthetic data for the original booking and grader checks (3), other outcomes (4), inbox (3), Hindi and Gujarati preview (2), restart and production rehearsal. The rehearsal replayed 101 rows across restarts and verified one reminder. The simulation was restricted to test processes and is excluded from the release. The normal live commands above require the hosted sandbox.
+- Edge checked the original saved chat (11 turns before and after reload), mobile priority filters, a Gujarati confirmation, a Telugu ambiguity that stayed cleared after restart and all 22 calendar options. This browser localized 13 date labels and retained ISO dates for all 22.
+- **Hosted check incomplete.** New sandbox tenants and case creation returned HTTP 500. An existing disposable feed exposed a null language preference. After a parser fix the exact grader endpoints opened that case and returned a Gujarati proposal for 28 December evening IST. Zero bookings before confirmation. The TMS write returned HTTP 500 and the independent read still showed zero bookings. Ops displayed pending and advised against resending. No retry. A later feed read failed, then recovered. On a second disposable hosted shipment Edge showed a Telugu proposal and cleared it after uncertainty. A late affirmative left zero local operations and zero remote bookings. Recheck with a distinct disposable fixture when service recovers. Earlier hosted passes below belong to the earlier release.
+
 ## Test evidence · 21 December 2026
 
 - TypeScript, production build and 24 offline tests passed. They cover IST boundaries, language parsing, no-write guards, PIN repair, suppression, overlapping reminder runs, tenant isolation, pagination, rate limits, leases and metrics. 429, 503 and inconclusive writes have controlled tests.
@@ -109,6 +127,7 @@ The optional button test needs a stable feed and expects zero additions on repla
 | OpenAI Codex · desk regression | Traced a demo failure to the inbox test taking over the prefilled shipment. Moved takeover to its own synthetic case, exposed ownership, added browser replay guards and ran regression tests. Preserved the original history. |
 | OpenAI Codex · release checks | Added the production rehearsal and expanded the Git scan. Diagnosed an HTTP 429 during shared-key testing, spaced independent fixture reads and retested. Added a persisted rotation for uncontactable events and an offline regression. Restricted build tracing to the project and prepared the VM runbook without deploying. |
 | OpenAI Codex · Railway preparation | Added the Railway launch mode, private preflight, database health probe and runbook. Validated the schema and exercised the production build on Windows. No Linux container or hosted service was started. |
+| OpenAI Codex · priority and languages | Designed and coded the priority rules, queue, regional phrase tables, guided calendar, tests and documentation. Built a private test simulation during a sandbox outage. Diagnosed a nullable language preference on the hosted feed and checked pending behavior. No human translation review or hosted success is claimed for this revision. |
 | Runtime | The local classifier uses a small hand-authored vocabulary and examples for clarification only. Deterministic code controls writes. No third-party model is invoked. |
 
 The first local commit records the previously tested baseline on the actual date Git was initialized. No backdating or credit for work Joseph has not performed. Update this log after personal review. Read [the walkthrough](docs/walkthrough.md) before making any submission statement.

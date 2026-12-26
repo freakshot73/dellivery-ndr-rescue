@@ -1,3 +1,4 @@
+import { regional, regionalYes, uncertain, unknownScript, type Regional } from './regional';
 import { blocked, contactOf, redact, features, clarify } from './safety';
 import {
   say,
@@ -47,7 +48,7 @@ function available(s: Shipment) {
   if (s.opted_out || s.status !== 'NDR' || s.next_attempt !== null)
     throw new SafeError('Shipment is no longer eligible. Check the TMS.');
 }
-export async function start(awb: string, key: string, eventId?: string) {
+export async function start(awb: string, key: string, eventId?: string, localLanguage?: Regional) {
   const tenant = scope(key);
   const api = tms(key);
   const event = await api.event(awb, eventId);
@@ -57,7 +58,7 @@ export async function start(awb: string, key: string, eventId?: string) {
   if (existing) return existing;
   if (!ndr) throw new SafeError('No open supported NDR.');
   available(await api.get(awb));
-  const lang = language(event?.customer?.preferred_language);
+  const lang = localLanguage || language(event?.customer?.preferred_language);
   const reason = event!.reason_code;
   const contact = contactOf(tenant, awb, event?.customer?.phone);
   const chat: Chat = {
@@ -245,7 +246,8 @@ async function commit(data: RecordData, api: Client, l: Lang) {
 }
 async function converse(data: RecordData, api: Client, t: string) {
   const c = data.chat;
-  const l = (c.lang = detect(t, c.lang || 'hinglish'));
+  const previous = c.lang || 'hinglish';
+  const l = (c.lang = detect(t, previous));
   const reply = (msg: string) => message(c, 'agent', msg);
   if (stopRequested(t)) {
     c.stopped = true;
@@ -280,8 +282,21 @@ async function converse(data: RecordData, api: Client, t: string) {
     clear(c);
     return reply(say(l, 'promise'));
   }
+  if (c.proposal && regionalYes(t, previous)) return commit(data, api, previous);
   if (confirmation(t) && (c.proposal || c.change)) return commit(data, api, l);
   clear(c);
+  if (!regional(l) && unknownScript(t))
+    return reply(
+      'Please choose an eligible date and slot below, or use YYYY-MM-DD morning, afternoon or evening. Nothing changed.',
+    );
+  if (regional(l)) {
+    const choice = slotDecision(t, new Date(), l);
+    if (choice.kind !== 'propose') return reply(dateHelp(l) + ' · Type English to switch.');
+    c.proposal = choice.choice;
+    return reply(displaySlot(l, c.proposal) + ' · ' + say(l, 'ask') + ' ' + say(l, 'confirm'));
+  }
+  if (uncertain(t) && !(online(t) && !uncertain(t.replace(/[?؟]/g, ''))))
+    return reply(say(l, 'slot'));
   if (refused(t)) {
     c.change = 'rto';
     return reply(say(l, 'return') + ' ' + say(l, 'confirm'));
@@ -292,7 +307,7 @@ async function converse(data: RecordData, api: Client, t: string) {
     c.change = 'payment-mode';
     return reply(say(l, 'pay') + ' ' + say(l, 'confirm'));
   }
-  const decision = slotDecision(t);
+  const decision = slotDecision(t, new Date(), l);
   if (decision.kind === 'propose') {
     c.proposal = decision.choice;
     return reply(say(l, 'ask') + ' ' + displaySlot(l, c.proposal) + '? ' + say(l, 'confirm'));
@@ -328,7 +343,7 @@ export async function turn(id: string, text: string, demoKey?: string, requestId
       if (c.browserTurns?.includes(requestId)) return [];
       c.browserTurns = [...(c.browserTurns || []), requestId].slice(-64);
       const last = c.messages.at(-1);
-      const choice = slotDecision(text);
+      const choice = slotDecision(text, new Date(), c.lang);
       const sameProposal =
         c.proposal &&
         choice.kind === 'propose' &&

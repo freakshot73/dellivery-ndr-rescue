@@ -60,6 +60,18 @@ Intake alone never creates a chat or writes back. With automatic polling on, a s
 | rto | RTO_CONFIRMED status and event with echoed unique reason |
 | opt-out | CUSTOMER_OPTED_OUT and opted_out true |
 
+## Regional slot handling
+
+The browser and grader use the same engine. A null or missing language preference falls back to Hinglish. For regional demo cases the server requests a documented English sandbox fixture, then applies the selected language locally. No regional codes or extra fields go to the TMS. The evaluator contract stays unchanged.
+
+`lib/regional.ts` normalizes Unicode and matches a small phrase list. It uses the current language to resolve ties and avoids identifying a language from shared words alone. The regional parser maps recognized tokens to the existing date policy. Unknown tokens, conflicting slots and invalid dates yield clarification. An uncertain reply clears the current proposal. A localized yes is accepted only for a saved slot proposal in that language. STOP precedes ownership and proposal handling. Date buttons, calendar labels and the confirmation shortcut cannot call a write route. The existing local classifier can suggest clarification only.
+
+## Rescue Priority Queue
+
+`lib/inbox.ts` projects the latest actor and time, lease, proposal, reminder, suppression and operation status from stored records. It does not send transcripts or credentials to the list. `lib/priority.ts` ranks the filtered snapshot independently of the worker. Pending primary operations take precedence even if a person owns the case. Next come expired leases, handoffs and unanswered customer messages, then confirmations outstanding for 30 minutes, unanswered reminders past 30 minutes, overdue first reminders and supported unopened events. Each level sorts oldest relevant timestamp first, then by source event ID. The visible age column measures time since the failed attempt.
+
+Stopped, closed and verified work stays out of this view. New feed rows are candidates until opening verifies shipment and contact eligibility. An active owner with no waiting customer is omitted. The view never contacts anyone, schedules reminders, changes ownership or retries a write. The two 30-minute thresholds match the worker cadence for unanswered chats. Outstanding confirmations are a review hint only.
+
 ## Ops and limits
 
 A 15-minute lease identifies one operator session. Replies renew it. A lapsed owner keeps the bot paused until someone claims or releases. Takeover clears the outstanding proposal. Customer messages are saved while the bot is paused. The browser reuses a UUID on a failed send. The chat remembers the last 64 browser request IDs across restart and release. A fresh send after release can make a new proposal. The durable one-operation constraint is independent of this short replay history. STOP and closed conversations block replies. Operators have no direct TMS-write button.

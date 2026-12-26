@@ -13,7 +13,7 @@ const feed = z.object({
       reason_code: z.string(),
       status: z.string(),
       customer: z
-        .object({ preferred_language: z.string().optional(), phone: z.string().optional() })
+        .object({ preferred_language: z.string().nullish(), phone: z.string().optional() })
         .optional(),
     }),
   ),

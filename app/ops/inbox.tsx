@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Inbox } from '../../lib/inbox';
 
 import { reasons } from '../../lib/dialogue';
+import { groups, ranked, type Group } from '../../lib/priority';
 const labels: Record<string, string> = {
   CUSTOMER_NOT_REACHABLE: 'Customer unreachable',
   ADDRESS_ISSUE: 'Address issue',
@@ -14,7 +15,7 @@ const reasonName = (reason: string) => labels[reason] || reason.replaceAll('_', 
 const statuses = {
   new: 'Open',
   chat: 'In chat',
-  pending: 'Check booking',
+  pending: 'Check TMS',
   verified: 'Verified',
   handoff: 'Needs operator',
   owned: 'With operator',
@@ -52,6 +53,8 @@ export default function InboxPage() {
   const [query, setQuery] = useState('');
   const [reason, setReason] = useState('');
   const [filter, setFilter] = useState('');
+  const [priorityOnly, setPriorityOnly] = useState(false);
+  const [group, setGroup] = useState('');
   const [index, setIndex] = useState(0);
   async function refresh() {
     try {
@@ -110,15 +113,21 @@ export default function InboxPage() {
   const rows = data?.rows || [];
   const supportedCount = rows.filter((r) => reasons.includes(r.reason)).length;
   const options = Array.from(new Set(rows.map((r) => r.reason))).sort();
-  const matches = rows.filter(
+  const filtered = rows.filter(
     (r) =>
       (!reason || r.reason === reason) &&
       (!filter ||
         (filter === 'manual'
           ? !reasons.includes(r.reason)
-          : reasons.includes(r.reason) && (filter === 'supported' || filter === r.workflow))) &&
+          : reasons.includes(r.reason) &&
+            (filter === 'supported' || filter === r.workflow || filter === r.write_state))) &&
       r.awb.toLowerCase().includes(query.trim().toLowerCase()),
   );
+  const queue = ranked(filtered, Date.now());
+  const byEvent = new Map(queue.map((p) => [p.row.ndr_id, p]));
+  const matches = priorityOnly
+    ? queue.filter((p) => !group || p.group === group).map((p) => p.row)
+    : filtered;
   const page = Math.min(index, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
   const first = page * pageSize;
   const syncing = busy || !!data?.progress;
@@ -145,7 +154,11 @@ export default function InboxPage() {
         <div className="heading">
           <div>
             <h1>Ops inbox</h1>
-            <p>Open failures and saved conversations · Newest attempts first</p>
+            <p>
+              {priorityOnly
+                ? 'Check writes first, then desk requests, waiting cases and unopened failures. Oldest first within each priority.'
+                : 'Open failures and saved conversations · Newest attempts first'}
+            </p>
           </div>
           <button className="sync" onClick={sync} disabled={syncing || !data}>
             {syncing ? 'Syncing…' : 'Sync feed'}
@@ -217,6 +230,43 @@ export default function InboxPage() {
           </p>
         )}
         <section>
+          <div className="queueTabs">
+            <button
+              aria-pressed={!priorityOnly}
+              onClick={() => {
+                setPriorityOnly(false);
+                setIndex(0);
+              }}
+            >
+              All events
+            </button>
+            <button
+              aria-pressed={priorityOnly}
+              onClick={() => {
+                setPriorityOnly(true);
+                setIndex(0);
+              }}
+            >
+              Rescue Priority Queue · {queue.length}
+            </button>
+            {priorityOnly && (
+              <select
+                aria-label="Priority group"
+                value={group}
+                onChange={(e) => {
+                  setGroup(e.target.value);
+                  setIndex(0);
+                }}
+              >
+                <option value="">All priorities</option>
+                {(Object.keys(groups) as Group[]).map((g) => (
+                  <option key={g} value={g}>
+                    {groups[g]} ({queue.filter((p) => p.group === g).length})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
           <div className="counts">
             <b>{rows.length.toLocaleString('en-IN')} events</b>
             <span>{supportedCount} supported</span>
@@ -271,17 +321,20 @@ export default function InboxPage() {
                 ? failed
                   ? 'Inbox unavailable. Try reloading.'
                   : 'Loading inbox…'
-                : !data.last
-                  ? syncing
-                    ? 'Reading the first snapshot. This can take a few minutes.'
-                    : 'Select Sync feed to import open events.'
-                  : !rows.length
-                    ? 'The last sync found no open events.'
-                    : 'No events match your filters.'}
+                : priorityOnly && (data.last || rows.length)
+                  ? 'No actionable cases match this view.'
+                  : !data.last
+                    ? syncing
+                      ? 'Reading the first snapshot. This can take a few minutes.'
+                      : 'Select Sync feed to import open events.'
+                    : !rows.length
+                      ? 'The last sync found no open events.'
+                      : 'No events match your filters.'}
               {rows.length > 0 && (
                 <button
                   className="link"
                   onClick={() => {
+                    setGroup('');
                     setQuery('');
                     setReason('');
                     setFilter('');
@@ -301,11 +354,13 @@ export default function InboxPage() {
                     <th>Failure reason</th>
                     <th>Age</th>
                     <th>Status</th>
+                    {priorityOnly && <th>Why · next step</th>}
                     <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {matches.slice(first, first + pageSize).map((r) => {
+                    const priority = byEvent.get(r.ndr_id);
                     const allowed = reasons.includes(r.reason);
                     return (
                       <tr key={r.ndr_id}>
@@ -318,7 +373,18 @@ export default function InboxPage() {
                           <strong className={allowed ? r.workflow : 'manual'}>
                             {allowed ? statuses[r.workflow] : 'Manual review'}
                           </strong>
+                          {r.write_state && (
+                            <small>
+                              TMS · {r.outcome} · {r.write_state}
+                            </small>
+                          )}
                         </td>
+                        {priorityOnly && priority && (
+                          <td className="priorityReason">
+                            <b>{priority.why}</b>
+                            <small>{priority.next}</small>
+                          </td>
+                        )}
                         <td>
                           {!allowed ? (
                             <small>Unsupported</small>

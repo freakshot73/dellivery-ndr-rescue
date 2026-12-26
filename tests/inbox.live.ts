@@ -6,6 +6,13 @@ test('Ops inbox navigation, filters, reason filtering and saved chat', async ({ 
   await page.getByRole('link', { name: 'Ops inbox' }).click();
   await expect(page.getByRole('heading', { name: 'Ops inbox' })).toBeVisible();
   await expect(page.locator('tbody tr')).toHaveCount(15);
+  await page.getByRole('button', { name: /Rescue Priority Queue/ }).click();
+  await page.getByLabel('Priority group').selectOption('unopened');
+  await expect(page.locator('.priorityReason').first()).toContainText('Check eligibility');
+  await page.getByLabel('Search AWB').fill('no-such-synthetic-case');
+  await expect(page.locator('.blank')).toContainText('No actionable cases');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.getByRole('button', { name: 'All events' }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.locator('.pages')).toContainText('16–30');
   await page.getByRole('combobox', { name: 'Reason' }).selectOption('ADDRESS_ISSUE');
@@ -119,6 +126,13 @@ test('Two private sessions: exclusive takeover, live operator reply, release and
     expect(saved.operation === undefined && saved.proposal === undefined).toBe(true);
     expect(saved.messages.at(-1).who).toBe('customer');
     await expect(customer.locator('aside')).toContainText('assistant paused');
+    const triage = await second.newPage();
+    await triage.goto('/ops');
+    await triage.getByRole('button', { name: /Rescue Priority Queue/ }).click();
+    await triage.getByLabel('Priority group').selectOption('desk');
+    await triage.getByLabel('Search AWB').fill(saved.awb);
+    await expect(triage.locator('.priorityReason')).toContainText('Customer awaiting operator');
+    await triage.close();
     const field = page.getByLabel('Operator message');
     await field.fill('I can offer a discount');
     await page.getByRole('button', { name: 'Send as operator' }).click();
