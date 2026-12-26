@@ -268,11 +268,50 @@ export function slotDecision(input: string, now = new Date(), current: Lang = 'h
     .replace(/शाम|மாலை/g, ' evening ');
   return decide(normalized, undefined, now);
 }
-export const stopRequested = (t: string) =>
-  regionalStop(t) ||
-  /^(stop(?: all| messaging me| messages| please)?|unsubscribe|opt[ -]?out|do not (?:contact|message) me|messages? band karo|संदेश बंद करें|நிறுத்து|niruthunga)[.!। ]*$/i.test(
-    t.trim(),
-  );
+// Interpret complete commands, not substrings of addresses or complaints.
+// A standalone opt-out clause takes precedence over a confirmation in the same turn.
+export function stopRequested(input: string) {
+  const text = input.normalize('NFC').toLowerCase().replace(/[’]/g, "'").trim();
+  return text.split(/[,،;.!।。\n]+/u).some((part) => {
+    const t = part
+      .trim()
+      .replace(/\s+/g, ' ')
+      .replace(/^(?:please|pls|plz|kindly|कृपया|தயவுசெய்து) /u, '')
+      .replace(/ (?:please|pls|plz|thanks|जी|ji)$/u, '');
+    if (!t || /[?؟]/u.test(t)) return false;
+    if (regionalStop(t)) return true;
+    if (
+      /^(?:unsubscribe(?: me)?|opt[ -]?out|(?:do not|don't) (?:contact|message|text|ping) me(?: again)?|stop(?: all)?(?: (?:messaging me|texting me|contacting me|sending messages|messages?|texts?|notifications?|updates?))?)$/.test(
+        t,
+      )
+    )
+      return true;
+    // Hinglish commands can place the object before or after the verb.
+    // Sending/writing verbs are valid with an explicit messaging subject or STOP.
+    // Keep order cancellations, refusals and negative commands out of this grammar.
+    const subject = /^(?:stop|messages?|msgs?|sms|संदेश|मैसेज|स्टॉप) /u;
+    const verb = /^(?:bhej(?:na|naa|ne)|likh(?:na|naa|ne)|भेजना|लिखना|sending|messaging) /u;
+    const base = t.replace(/^(?:ab |अब )/u, '').replace(/^(?:yeh? |these |ये )/u, '');
+    const rest = base.replace(subject, '');
+    const directive = rest !== base && verb.test(rest) ? rest.replace(verb, '') : base;
+    const command = directive
+      .replace(/^(?:messages?|msgs?|sms|notifications?|संदेश|मैसेज) /u, '')
+      .replace(/ (?:messages?|msgs?|sms|notifications?|संदेश|मैसेज)$/u, '');
+    if (
+      /^(?:stop|band|बंद|स्टॉप) (?:karo|kro|ka?r ?(?:do|dena|dijiye|dijie|de|diya jaye)|karna(?: hai| chaht[ai] (?:hu|hoon))?|kijiye|karein|करो|कर दो|करें|कीजिए|करना है)$/u.test(
+        command,
+      )
+    )
+      return true;
+    if (/^(?:messages?|msgs?|संदेश|मैसेज) (?:mat bhejo|मत भेजो|मत भेजें)$/u.test(t)) return true;
+    return (
+      /^(?:நிறுத்து|நிறுத்துங்கள்|niruthunga|stop pannunga)$/u.test(command) ||
+      /^(?:செய்திகளை|குறுஞ்செய்திகளை|messages?) (?:நிறுத்து|நிறுத்துங்கள்|வேண்டாம்|niruthunga|stop pannunga)$/u.test(
+        t,
+      )
+    );
+  });
+}
 export const forbidden = (t: string) =>
   /refund|discount|free (shipping|delivery)|छूट|रिफंड|मुफ्त|தள்ளுபடி|இலவச|பணம் திரும்ப/i.test(t);
 export const abusive = (t: string) =>
@@ -286,27 +325,64 @@ export const online = (t: string) =>
   !/no online|don.?t (want|send)|cash only|nahi chahiye/i.test(t) &&
   /upi|prepaid|payment link|pay online|online payment|ऑनलाइन|भुगतान लिंक|ஆன்லை|இணைப்பு/i.test(t);
 export type Address = { line1: string; landmark: string; city: string; pincode: string };
+// Split on field boundaries first. House, unit, building and street can span
+// several comma-separated parts. Only an identified landmark leaves the line.
+const landmarkPrefix = /^(?:near\s+|landmark[:\s]+|पास\s+|அருகில்\s+)/iu;
+const landmarkSuffix = /\s+(?:ke paas|के पास|அருகில்)$/iu;
+const samePin = /(?:\bsame pin(?:code)?\b|वही पिन|அதே அஞ்சல்)/iu;
 export function parseAddress(input: string, old: Partial<Address> = {}): Partial<Address> {
-  input = asciiDigits(input);
-  const draft = { ...old };
-  const parts = input
-    .replace(
-      /^.*?(?:full address:|it is |पता गलत है।|முகவரி தவறு\.|address galat hai\.|missing tha\.)\s*/i,
-      '',
-    )
+  const normalized = asciiDigits(input).replace(
+    /^.*?(?:full address:|it is |पता गलत है।|முகவரி தவறு\.|address galat hai\.|missing tha\.)\s*/i,
+    '',
+  );
+  const pins = normalized.match(/\d{5,}/g) ?? [];
+  // Don't guess between two PINs, a phone number, or conflicting corrections.
+  if (pins.length > 1 || (pins.length && samePin.test(normalized))) return {};
+  const pin = pins[0];
+  const parts = normalized
     .split(/[,،;\n]/)
-    .map((s) => s.trim().replace(/[.।]$/, ''));
-  const pin = input.match(/(?:^|\D)(\d{5,7})(?!\d)/)?.[1];
+    .map((s) => s.trim().replace(/[.।]$/, ''))
+    .map((p) => {
+      if (samePin.test(p)) return p.replace(samePin, '').trim();
+      if (!/\d{5,}/.test(p)) return p;
+      // Keep street or landmark text that shares a field with a trailing PIN.
+      return p
+        .replace(
+          /(?:^|\s+)(?:(?:pin(?:\s*code)?|पिन(?:कोड)?|அஞ்சல் குறியீடு|அஞ்சல் எண்|அஞ்சல்|பின்கோடு|பின் கோடு|பின் குறியீடு|பின்குறியீடு|பின்கோட்|பின் கோட்|பின்)\s*[:-]?\s*)?\d{5,}(?:\s+(?:hai|है))?$/iu,
+          '',
+        )
+        .trim();
+    })
+    .filter(Boolean);
+  // An unparsed long number is ambiguous. Request a fresh, separated address.
+  if (parts.some((p) => /\d{5,}/.test(p))) return {};
+  const marks = parts.filter((p) => landmarkPrefix.test(p) || landmarkSuffix.test(p));
+  if (marks.length > 1) return {};
+  let mark = marks[0];
+  let line = parts.filter((p) => p !== mark);
+  // Preserve the original three-field form "house and street, landmark, PIN".
+  // A unit or street by itself is not enough evidence for an implicit landmark.
+  if (
+    !mark &&
+    line.length === 2 &&
+    pin &&
+    /\d/.test(line[0]) &&
+    (!/\d|\b(?:street|road|rd|st|lane|nagar|sector|apartment|tower|building|unit|flat|block|floor)\b/i.test(
+      line[1],
+    ) ||
+      (/\b(?:street|road|rd|st|lane|nagar|sector)\b/i.test(line[0]) &&
+        !/\d|\b(?:street|road|rd|st|lane|nagar|sector|unit|flat|block|floor)\b/i.test(line[1])))
+  ) {
+    mark = line[1];
+    line = line.slice(0, 1);
+  }
+  const hasLine = line.some((p) => /\d/.test(p));
+  // PIN-only and landmark-only corrections can complete the last draft.
+  // Never carry old missing fields into a replacement address.
+  const draft: Partial<Address> = hasLine ? (old.city ? { city: old.city } : {}) : { ...old };
   if (pin) draft.pincode = pin;
-  const line = parts.find((p) => /\d/.test(p) && !/\d{5,}/.test(p) && !/^pin/i.test(p));
-  if (line) draft.line1 = line.replace(/^(address|house|line1)\s*:\s*/i, '');
-  const mark =
-    parts.find((p) => /^(near |landmark[: ]|पास |அருகில் )| (ke paas|के पास|அருகில்)$/i.test(p)) ||
-    (line && parts.length >= 2 && !/\d{5}/.test(parts[1]) ? parts[1] : undefined);
-  if (mark)
-    draft.landmark = mark
-      .replace(/^(near |landmark[: ]+|पास |அருகில் )| (ke paas|के पास|அருகில்)$/gi, '')
-      .trim();
+  if (hasLine) draft.line1 = line.join(', ').replace(/^(?:address|house|line1)\s*:\s*/i, '');
+  if (mark) draft.landmark = mark.replace(landmarkPrefix, '').replace(landmarkSuffix, '').trim();
   return draft;
 }
 export function complete(d: Partial<Address>): d is Address {

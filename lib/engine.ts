@@ -285,13 +285,13 @@ async function commit(data: RecordData, api: Client, l: Lang) {
   clear(c);
   message(c, 'agent', opener(l, c.reason!));
 }
-async function converse(data: RecordData, api: Client, t: string) {
+async function converse(data: RecordData, api: Client, t: string, stop: boolean) {
   const c = data.chat;
   const previous = c.lang || 'hinglish';
   if (c.preference && /^english$/i.test(t.trim())) c.preference = 'en';
   const l = (c.lang = c.preference ?? detect(t, previous));
   const reply = (msg: string) => message(c, 'agent', msg);
-  if (stopRequested(t)) {
+  if (stop) {
     c.stopped = true;
     clear(c);
     delete c.draft;
@@ -391,7 +391,8 @@ export async function turn(id: string, text: string, demoKey?: string, requestId
     if (await blocked(c)) return [];
     // Browser retries can cross a desk release or a restart. Never reinterpret
     // an old customer action in a new ownership or confirmation state.
-    if (requestId && !stopRequested(text)) {
+    const stop = stopRequested(text);
+    if (requestId && !stop) {
       if (c.browserTurns?.includes(requestId)) return [];
       c.browserTurns = [...(c.browserTurns || []), requestId].slice(-64);
       const last = c.messages.at(-1);
@@ -410,9 +411,10 @@ export async function turn(id: string, text: string, demoKey?: string, requestId
       }
     }
     const index = c.messages.length;
-    const sensitive = c.reason === 'ADDRESS_ISSUE' && !confirmation(text) && !stopRequested(text);
-    message(c, 'customer', redact(text, sensitive));
-    await converse(data, tms(unseal(c.secret)), text);
+    const sensitive = c.reason === 'ADDRESS_ISSUE' && !confirmation(text) && !stop;
+    // Mixed opt-out commands can contain an address or other private text.
+    message(c, 'customer', stop ? 'STOP' : redact(text, sensitive));
+    await converse(data, tms(unseal(c.secret)), text, stop);
     await save(data);
     return c.messages
       .slice(index)

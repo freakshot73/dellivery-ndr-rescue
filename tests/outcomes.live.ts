@@ -76,7 +76,9 @@ for (const [reason, language, event, confirm] of cases) {
     const turn = async (text: string) =>
       (await post('/' + c.conversation_id + '/messages', { text })).messages;
     if (reason === 'ADDRESS_ISSUE') {
-      const bad = await turn('पता गलत है। 42 QA Street, Demo Clock के पास, पिनकोड 12345');
+      const bad = await turn(
+        'पता गलत है। Flat 7B, Block 3, 42 QA Street, Demo Clock के पास, पिनकोड 12345',
+      );
       expect(bad[0].text).toContain('पिनकोड');
       const ask = await turn('माफ़ कीजिए, ' + pin + ' है');
       expect(ask[0].text.includes('पुष्टि')).toBe(true);
@@ -87,7 +89,8 @@ for (const [reason, language, event, confirm] of cases) {
     if (reason === 'CUSTOMER_REFUSED')
       expect((await turn('I never ordered this. Cancel it.'))[0].text).toContain('confirm');
     expect(sends() - before).toBe(0);
-    const [a, b] = await Promise.all([turn(confirm), turn(confirm)]);
+    const response = confirm === 'STOP' ? 'हाँ, messages बंद करो' : confirm;
+    const [a, b] = await Promise.all([turn(response), turn(response)]);
     if (confirm === 'STOP') expect(a.length + b.length).toBe(1);
     else
       for (const messages of [a, b])
@@ -98,7 +101,7 @@ for (const [reason, language, event, confirm] of cases) {
     expect(snapshot.timeline.filter((e: { event: string }) => e.event === event).length).toBe(1);
     if (reason === 'ADDRESS_ISSUE')
       expect(
-        snapshot.address.line1 === '42 QA Street' &&
+        snapshot.address.line1 === 'Flat 7B, Block 3, 42 QA Street' &&
           snapshot.address.landmark === 'Demo Clock' &&
           String(snapshot.address.pincode) === pin,
       ).toBe(true);

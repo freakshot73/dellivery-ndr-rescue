@@ -64,6 +64,7 @@ scripts/review.mjs
 scripts/schema.mjs
 scripts/scoring.ts
 scripts/serve.mjs
+tests/corrections.test.ts
 tests/dialogue.test.ts
 tests/inbox.live.ts
 tests/inbox.test.ts
