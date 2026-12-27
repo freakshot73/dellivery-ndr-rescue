@@ -72,18 +72,26 @@ export function unseal(value: string) {
 export function external() {
   return !process.env.VITEST && !!process.env.DATABASE_URL;
 }
+export function verifiedPostgresUrl(input: string) {
+  const url = new URL(input);
+  const mode = url.searchParams.get('sslmode');
+  // The Neon integration injects sslmode=require. Strengthen it to explicit
+  // certificate and hostname verification; never accept an insecure mode.
+  if (
+    !['postgresql:', 'postgres:'].includes(url.protocol) ||
+    !['require', 'verify-full'].includes(mode ?? '')
+  )
+    throw new Error('Configure verified PostgreSQL TLS.');
+  url.searchParams.set('sslmode', 'verify-full');
+  return url.toString();
+}
 async function open() {
   if (external()) {
-    if (process.env.VERCEL) {
-      const url = new URL(process.env.DATABASE_URL!);
-      if (
-        !['postgresql:', 'postgres:'].includes(url.protocol) ||
-        url.searchParams.get('sslmode') !== 'verify-full'
-      )
-        throw new Error('Configure verified PostgreSQL TLS.');
-    }
+    const connectionString = process.env.VERCEL
+      ? verifiedPostgresUrl(process.env.DATABASE_URL!)
+      : process.env.DATABASE_URL;
     const pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
+      connectionString,
       max: 4,
       connectionTimeoutMillis: 8000,
       idleTimeoutMillis: 5000,

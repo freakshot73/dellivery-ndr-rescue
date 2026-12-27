@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { insert, load, save, seal } from '../lib/db';
+import { insert, load, save, seal, verifiedPostgresUrl } from '../lib/db';
 import { turn } from '../lib/engine';
 import { scope } from '../lib/tms';
 import { deskAction } from '../lib/ops';
@@ -95,4 +95,20 @@ test('metric denominator and median exclude pending and RTO from rescues', () =>
     ]),
   ).toEqual({ contacted: 3, resolved: 2, rescued: 1, percent: 33.3, median: 180000 });
   expect(metrics([]).percent).toBeNull();
+});
+
+test('Vercel upgrades Neon TLS to verify-full and rejects insecure database URLs', () => {
+  const base = 'postgresql://demo:sample@neon.example/db';
+  for (const mode of ['require', 'verify-full']) {
+    const url = new URL(
+      verifiedPostgresUrl(base + '?sslmode=' + mode + '&channel_binding=require'),
+    );
+    expect(url.searchParams.get('sslmode')).toBe('verify-full');
+    expect(url.searchParams.get('channel_binding')).toBe('require');
+    expect(url.hostname).toBe('neon.example');
+  }
+  for (const mode of ['', 'disable', 'allow', 'prefer', 'verify-ca']) {
+    expect(() => verifiedPostgresUrl(base + '?sslmode=' + mode)).toThrow();
+  }
+  expect(() => verifiedPostgresUrl('http://example.test/?sslmode=require')).toThrow();
 });
