@@ -1,12 +1,12 @@
 # Release boundary and private rehearsal
 
-The project already has a public main baseline at `c04c5b1`. This Vercel candidate is local. There is no deployed endpoint, purchased service or submission. The local production process and private Edge rehearsal have been tested. External routing, DNS, TLS, uptime, production capacity and hidden graders have not.
+The public Vercel Hobby demo is https://project-9fpbr.vercel.app, using the reviewed source revision `a8e29c5` with Neon Free. The local production tests, public HTTPS and database health, synthetic grader write-back, duplicate-confirmation protection, and independent clean mobile browser checks passed on 27 December. The initial ndr-sweep invocation populated 2,000 synthetic inbox rows. No paid upgrade, formal submission, uptime guarantee, measured production capacity or hidden grader result is claimed. See README for the exact verified evidence.
 
 ## Repository and calendar
 
 The [official brief and FAQ](https://indiaaiopen.acciojob.com/aiopen/) require a new public GitHub repository created after unlock. The FAQ says “Start a fresh repo after the brief unlocks. Commits should be spread across the 5 days.” Spread is checklist guidance. There is no stated daily count or automatic rejection threshold. The [public rules](https://acciojob.com/aiopen/rules) explicitly say “We read the commit history.” Keep real times, authors and work. Never pad or backdate. A local repository alone does not meet the public link requirement.
 
-Use **26 December 2026, 11:59 PM IST** as the conservative working deadline. The public rules give 26 December and the signed-in dashboard gives 27 December at 11:59 PM IST. Clarify with the organizer before relying on the extra day.
+The public rules originally listed 26 December. The organizer reconfirmed the extended deadline of **27 December 2026, 11:59 PM IST**; the signed-in dashboard is the source for the submission window.
 
 ## Review first
 

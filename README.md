@@ -4,11 +4,11 @@ India AI Open · Round 2 · Forward Deployed Engineer · Build
 
 A synthetic delivery desk with a WhatsApp-style web chat. Buyers can reschedule, correct an address, switch from cash to a prepaid link, confirm a return or opt out. Every confirmed primary operation is recorded before the network call. The app reads the hosted shipment independently before claiming success.
 
-**Release candidate.** The PostgreSQL branch passed a fresh synthetic sandbox reschedule from a local production server. Vercel, Neon and public HTTPS still require validation. No submission or attestation is claimed. Only disposable sandbox data belongs here. The app never sends a real WhatsApp message. Read [discovery](docs/discovery.md), [architecture](ARCHITECTURE.md), [walkthrough](docs/walkthrough.md), [release checklist](RELEASE.md) and the [three-line draft](SUBMISSION.txt).
+**Live demo (Vercel Hobby + Neon Free): [Dellivery NDR Rescue](https://project-9fpbr.vercel.app).** On 27 December, the public deployment passed a real hosted synthetic-sandbox reschedule through the exact grader endpoints, with no write before confirmation and exactly one after repeated confirmation. The live Ops timeline verified the outcome. No submission or attestation is claimed. Only disposable sandbox data belongs here. The app never sends a real WhatsApp message. Read [discovery](docs/discovery.md), [architecture](ARCHITECTURE.md), [walkthrough](docs/walkthrough.md), [release checklist](RELEASE.md) and the [three-line draft](SUBMISSION.txt).
 
 Start with the [Vercel Hobby and Neon runbook](RELEASE.md#vercel-hobby-with-neon-free) for the serverless candidate. Use PostgreSQL and Vercel Schedules there. The local Windows commands below retain the embedded database. Keep their environment variables separate.
 
-A separate [Railway Hobby runbook](RELEASE.md#railway-hobby-candidate-after-separate-approval) covers the one-service configuration, persistent volume, secret names, deployment checks and costs. See the release checklist for the outstanding deployment verification.
+A separate [Railway Hobby runbook](RELEASE.md#railway-hobby-candidate-after-separate-approval) covers the one-service configuration, persistent volume, secret names, deployment checks and costs. See the release checklist for deployed verification and ongoing monitoring.
 
 ## Run on Windows
 
@@ -35,6 +35,14 @@ For the already installed and built copy, just run `npm.cmd run start:poll`. Sto
 The first run provisions a disposable tenant and encryption key if missing. Windows DPAPI protects local launcher credentials. OneDrive can sync files, including ignored ones. Keep the working tree private. Never distribute it wholesale. The portable production host uses separately injected credentials and a stable private disk. See [.env.example](.env.example) for the variable names and [RELEASE.md](RELEASE.md) for the launch paths.
 
 **If the sandbox returns HTTP 500**, keep the saved demo and its data directory. An existing server can show saved transcripts and the last complete inbox. For a read-only walkthrough, inspect the priority groups in Ops without creating a case. A fresh Windows setup needs successful tenant and example provisioning. For a pending operation, check that same shipment’s independent timeline and do not repeat the write. Use a different disposable fixture for a future test.
+
+## Live release evidence (27 December 2026)
+
+- Public HTTPS demo: https://project-9fpbr.vercel.app. The production server uses source revision a8e29c5, Next.js/Node 24 and Neon PostgreSQL. No real customer communication, no paid hosting upgrade and no hidden-grader score are claimed.
+- The database health probe returned exactly HTTP 200 and "ok"; 88 unit tests, type checking and a production build passed. Both grader endpoints returned the required JSON shapes, zero TMS reschedules before confirmation and exactly one independently verified reschedule after two affirmative messages.
+- The clean mobile Edge browser verified that the first chat control offers 24 modes plus auto-detection, Gujarati selection persists after reload, the Ops timeline contains the single verified event, incorrect desk code and anonymous audit export are rejected, and an authorized masked audit export and priority queue work.
+- The active 15-minute ndr-sweep schedule was invoked once; the saved inbox completed with 2,000 synthetic rows and five demo choices. Provider execution-history status was unavailable at the time; the application completion timestamp was independently checked. Automatic recurrence and free-tier usage still need ongoing monitoring.
+- The public customer demo and read-only Ops inbox need no login. Authenticated operator takeover, manual sync and audit export require the separate reviewer desk code; it is supplied privately, not committed to this repository. The advanced fixture creator depends on upstream availability; use **Open an existing case** as the primary demo.
 
 ## Demo entry and latest evidence
 
@@ -201,6 +209,7 @@ The optional button test needs a stable feed and expects zero additions on repla
 | OpenAI Codex · Vercel branch | Implemented the PostgreSQL adapter, schema migration, leases, scheduler, shared quota, feed recovery, idle refresh, pincode UI, audit export, two-process tests and runbook. Ran local and simulated regressions, an official sandbox feed and pincode check, and one new synthetic evaluator reschedule. No external deployment or account provisioning. |
 | OpenAI Codex · isolated G1 branch | Added the local replay transport, scoring, calculator, tests and documentation. Ran the 300 labeled examples in memory and investigated failures using aggregate comparisons. No customer rows were added to Git. Left the deployed application code unchanged. |
 | Dot and OpenAI Codex · pilot corrections | Preserved multi-part address fields and recognized complete opt-out clauses before confirmation. Fixed a regression in the legacy three-field comma format and recognized Tamil PIN labels. Replayed all 300 examples without changing the scorer. Local test and hosted evidence are distinguished. |
+| Dot - live release | Configured the authorized Vercel Hobby project and Neon Free schema. Diagnosed the TLS health failure, strengthened the injected database URL to full certificate and hostname verification, tested and deployed the corrected revision, provisioned only a disposable sandbox, verified live grader write-back and duplicate prevention, and ran a clean mobile browser test and initial scheduled sync. Joseph authorized deployment and the synthetic-key configuration. |
 | Runtime | The local classifier uses a small hand-authored vocabulary and examples for clarification only. Deterministic code controls writes. No third-party model is invoked. |
 
 The first local commit records the previously tested baseline on the actual date Git was initialized. No backdating or credit for work Joseph has not performed. Update this log after personal review. Read [the walkthrough](docs/walkthrough.md) before making any submission statement.

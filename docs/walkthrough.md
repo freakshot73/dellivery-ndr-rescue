@@ -1,6 +1,6 @@
 # Joseph’s walkthrough and repeatable checks
 
-Use synthetic examples only. These are preparation notes, not a record of anyone completing the interview.
+Use synthetic examples only. These are preparation notes, not a record of anyone completing the interview. Open the live demo at https://project-9fpbr.vercel.app. Use an unopened case and a privately supplied reviewer desk code where authentication is needed. The live deployment already passed an independent synthetic reschedule and repeated-confirmation check; rehearse the sequence personally before the one-attempt walkthrough.
 
 ## Five-minute demo
 
